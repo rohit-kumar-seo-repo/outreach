@@ -2,7 +2,7 @@
 
 import { motion, MotionConfig, useSpring, useTransform } from 'motion/react';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /** Wraps the whole app once: every animation below respects the OS "reduce motion" setting. */
 export function MotionProvider({ children }: { children: ReactNode }) {
@@ -11,23 +11,37 @@ export function MotionProvider({ children }: { children: ReactNode }) {
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
-/** A route's content fades and rises in on navigation, instead of appearing instantly. */
+const TAB_ORDER = ['/', '/leads', '/call', '/inbox', '/whatsapp'];
+const depth = (p: string) => p.split('/').filter(Boolean).length;
+const tabOf = (p: string) => TAB_ORDER.findIndex((t) => (t === '/' ? p === '/' : p === t || p.startsWith(`${t}/`)));
+
+/** Deeper pages and tabs to the right come in from the right, going back comes in from the left. */
+export function direction(from: string, to: string): string {
+  const [a, b] = [tabOf(from), tabOf(to)];
+  if (a >= 0 && b >= 0 && a !== b) return b > a ? 'page-in page-next' : 'page-in page-back';
+  if (depth(from) !== depth(to)) return depth(to) > depth(from) ? 'page-in page-next' : 'page-in page-back';
+  return 'page-in';
+}
+
+/** A route's content slides in on navigation. The first page of a visit is simply there: no blank wait. */
 export function PageTransition({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const path = usePathname();
+  const [at, setAt] = useState({ path, how: '' });
+  if (at.path !== path) setAt({ path, how: direction(at.path, path) });
   return (
-    <motion.div key={pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE }}>
+    <div key={at.path} className={at.how}>
       {children}
-    </motion.div>
+    </div>
   );
 }
 
-/** Fades a section in once, slightly delayed — use for cards that should settle in after the page shell. */
+/** Fades a section in once, slightly delayed. Plain CSS, so it runs before and without the app's code. */
 export function Reveal({
   children,
   delay = 0,
-  className,
+  className = '',
   role,
-  as = 'div',
+  as: Tag = 'div',
 }: {
   children: ReactNode;
   delay?: number;
@@ -35,30 +49,23 @@ export function Reveal({
   role?: string;
   as?: 'div' | 'section';
 }) {
-  const MotionTag = as === 'section' ? motion.section : motion.div;
   return (
-    <MotionTag
-      className={className}
-      role={role}
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay, ease: EASE }}
-    >
+    <Tag className={`rise ${className}`} role={role} style={delay ? { animationDelay: `${delay}s` } : undefined}>
       {children}
-    </MotionTag>
+    </Tag>
   );
 }
 
 /** Wraps a list of items (e.g. KPI cards) so each one fades in slightly after the last. */
 export function Stagger({ children, className }: { children: ReactNode[]; className?: string }) {
   return (
-    <motion.div className={className} initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.045 } } }}>
+    <div className={className}>
       {children.map((child, i) => (
-        <motion.div key={i} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} transition={{ duration: 0.3, ease: EASE }}>
+        <div key={i} className="rise" style={i ? { animationDelay: `${Math.min(i, 8) * 0.045}s` } : undefined}>
           {child}
-        </motion.div>
+        </div>
       ))}
-    </motion.div>
+    </div>
   );
 }
 

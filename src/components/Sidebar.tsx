@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { logout } from '@/app/actions/auth';
+import { LogoTile } from './Logo';
 
 /** `also`: other paths that belong to the same menu item (a section with several pages). */
 type Item = { href: string; label: string; icon: typeof Home; also?: string[] };
@@ -63,15 +64,13 @@ function isActive(path: string, item: Item) {
   return under(path, item.href) || (item.also ?? []).some((h) => under(path, h));
 }
 
-function Brand({ dark = false }: { dark?: boolean }) {
+function Brand() {
   return (
     <Link href="/" className="flex items-center gap-2.5">
-      <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-[13px] font-bold text-white shadow-[0_6px_16px_-6px_rgba(139,92,246,0.8)] ring-1 ring-white/20">
-        RK
-      </span>
+      <LogoTile size={32} />
       <span className="leading-tight">
-        <span className={`block text-[14px] font-semibold ${dark ? 'text-white' : 'text-ink'}`}>Outreach</span>
-        <span className={`block text-[11px] ${dark ? 'text-slate-400' : 'text-ink-3'}`}>Rohit Kumar SEO</span>
+        <span className="block text-[14px] font-semibold text-white">Outreach</span>
+        <span className="block text-[11px] text-slate-400">Rohit Kumar SEO</span>
       </span>
     </Link>
   );
@@ -162,7 +161,7 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
   }, [open]);
 
   const nav = (onNavigate?: () => void) => (
-    <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
+    <nav className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4" aria-label="Main">
       <Group items={WORK} path={path} attention={attention} onNavigate={onNavigate} />
       <Group title="More" items={MORE} path={path} attention={attention} onNavigate={onNavigate} collapsible />
     </nav>
@@ -183,15 +182,15 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
   return (
     <>
       {/* Phone / tablet top bar. */}
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-line/70 bg-white/85 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-lg lg:hidden">
+      <header className="topbar sticky top-0 z-40 flex items-center justify-between px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:hidden">
         <Brand />
         <div className="flex items-center gap-1">
-          <Link href="/leads?view=contacts&focus=1" className="icon-btn" aria-label="Search leads">
+          <Link href="/leads?view=contacts&focus=1" className="icon-btn icon-btn-dark" aria-label="Search leads">
             <Search size={19} aria-hidden />
           </Link>
-          <button type="button" onClick={() => setOpen(true)} className="icon-btn relative" aria-label="Open menu" aria-expanded={open}>
+          <button type="button" onClick={() => setOpen(true)} className="icon-btn icon-btn-dark relative" aria-label="Open menu" aria-expanded={open}>
             <Menu size={20} aria-hidden />
-            {(attention['/alerts'] ?? 0) + (attention['/integrations'] ?? 0) > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-critical ring-2 ring-white" />}
+            {(attention['/alerts'] ?? 0) + (attention['/integrations'] ?? 0) > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-critical ring-2 ring-[#0b1020]" />}
           </button>
         </div>
       </header>
@@ -200,18 +199,23 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
       <AnimatePresence>
         {open && (
           <>
-            <motion.div className="fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)} aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+            <motion.div className="fixed inset-0 z-50 bg-slate-950/45 lg:hidden" onClick={() => setOpen(false)} aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
             <motion.aside
-              className={`fixed inset-y-0 right-0 z-50 flex w-[82%] max-w-80 flex-col shadow-2xl lg:hidden ${PANEL_BG}`}
+              className={`drawer fixed inset-y-0 right-0 z-50 flex w-[82%] max-w-80 flex-col shadow-2xl lg:hidden ${PANEL_BG}`}
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', stiffness: 380, damping: 38 }}
+              drag="x"
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 0, right: 1 }}
+              onDragEnd={(_, i) => (i.offset.x > 90 || i.velocity.x > 500) && setOpen(false)}
               aria-label="Menu"
             >
               <div className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
-                <Brand dark />
-                <button type="button" onClick={() => setOpen(false)} className="icon-btn text-slate-300 hover:bg-white/10 hover:text-white" aria-label="Close menu">
+                <Brand />
+                <button type="button" onClick={() => setOpen(false)} className="icon-btn icon-btn-dark" aria-label="Close menu">
                   <X size={20} aria-hidden />
                 </button>
               </div>
@@ -225,7 +229,7 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
       {/* Desktop sidebar. */}
       <aside className={`hidden h-full w-60 shrink-0 flex-col lg:flex ${PANEL_BG}`} aria-label="Sidebar">
         <div className="px-5 pb-5 pt-5">
-          <Brand dark />
+          <Brand />
         </div>
         {nav()}
         {footer}
@@ -236,10 +240,14 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
 
 /** Phone bottom tab bar: the five things used every day, with Call mode in the middle. */
 export function BottomNav({ attention }: { attention: Record<string, number> }) {
-  const path = usePathname();
+  const current = usePathname();
+  // The tab lights up on the tap itself, not when the page arrives.
+  const [tapped, setTapped] = useState<{ from: string; to: string } | null>(null);
+  const path = tapped?.from === current ? tapped.to : current;
+  const tap = (to: string) => () => setTapped({ from: current, to });
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/60 bg-white/80 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_-12px_rgba(49,46,129,0.25)] backdrop-blur-xl backdrop-saturate-150 lg:hidden"
+      className="tabbar fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_-12px_rgba(49,46,129,0.25)] lg:hidden"
       aria-label="Primary"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-5">
@@ -250,7 +258,7 @@ export function BottomNav({ attention }: { attention: Record<string, number> }) 
           if (t.href === '/call') {
             return (
               <li key={t.href} className="flex justify-center">
-                <Link href={t.href} aria-current={active ? 'page' : undefined} className="-mt-5 flex flex-col items-center gap-0.5" aria-label="Call mode">
+                <Link href={t.href} onClick={tap(t.href)} aria-current={active ? 'page' : undefined} className="-mt-5 flex flex-col items-center gap-0.5" aria-label="Call mode">
                   <span className="grad-call btn-shine flex h-14 w-14 items-center justify-center rounded-full ring-4 ring-white transition-transform active:scale-95">
                     <Icon size={24} aria-hidden />
                   </span>
@@ -261,9 +269,9 @@ export function BottomNav({ attention }: { attention: Record<string, number> }) 
           }
           return (
             <li key={t.href}>
-              <Link href={t.href} aria-current={active ? 'page' : undefined} className="relative flex flex-col items-center gap-0.5 pb-1.5 pt-2">
-                {active && <span className="absolute top-0 h-[3px] w-8 rounded-b-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />}
-                <span className="relative">
+              <Link href={t.href} onClick={tap(t.href)} aria-current={active ? 'page' : undefined} className="relative flex flex-col items-center gap-0.5 pb-1.5 pt-2">
+                {active && <motion.span layoutId="tab-line" className="absolute top-0 h-[3px] w-8 rounded-b-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" transition={{ type: 'spring', stiffness: 520, damping: 42 }} aria-hidden />}
+                <span className={`relative transition-transform duration-200 ${active ? '-translate-y-px scale-105' : ''}`}>
                   <Icon size={22} aria-hidden className={active ? 'text-brand' : 'text-ink-3'} strokeWidth={active ? 2.3 : 1.9} />
                   {badge > 0 && (
                     <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 px-1 text-center text-[10px] font-semibold leading-[18px] text-white ring-2 ring-white tabular">

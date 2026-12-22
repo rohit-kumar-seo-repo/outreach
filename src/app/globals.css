@@ -99,12 +99,36 @@ tr {
     color: var(--color-ink-2);
     transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
   }
-  .icon-btn:hover {
-    background: #eef1f5;
-    color: var(--color-ink);
+  @media (hover: hover) {
+    .icon-btn:hover {
+      background: #eef1f5;
+      color: var(--color-ink);
+    }
   }
   .icon-btn:active {
     transform: scale(0.94);
+  }
+
+  .icon-btn-dark {
+    color: #cbd5e1;
+  }
+  .icon-btn-dark:active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+  @media (hover: hover) {
+    .icon-btn-dark:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+  }
+
+  /* Phone top bar: midnight, running up behind the clock in the installed app. */
+  .topbar {
+    background:
+      radial-gradient(14rem 7rem at 0% 0%, rgba(99, 102, 241, 0.42), transparent 75%),
+      radial-gradient(12rem 6rem at 100% 0%, rgba(217, 70, 239, 0.16), transparent 75%),
+      #0b1020;
   }
 
   /* Round contact action (call / WhatsApp / email) on lead cards. */
@@ -139,8 +163,10 @@ tr {
     box-shadow: inset 0 0 0 1px var(--color-line-strong);
     transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
   }
-  .chip:hover {
-    background: #f4f6fa;
+  @media (hover: hover) {
+    .chip:hover {
+      background: #f4f6fa;
+    }
   }
   .chip:active {
     transform: scale(0.96);
@@ -182,8 +208,10 @@ tr {
   .table-compact tr:last-child td {
     border-bottom: 0;
   }
-  .table-compact tbody tr:hover td {
-    background: #f8fafd;
+  @media (hover: hover) {
+    .table-compact tbody tr:hover td {
+      background: #f8fafd;
+    }
   }
 
   .field {
@@ -225,8 +253,10 @@ tr {
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   }
-  .btn:hover {
-    background: #f5f7fb;
+  @media (hover: hover) {
+    .btn:hover {
+      background: #f5f7fb;
+    }
   }
   .btn:active:not(:disabled):not([aria-disabled='true']) {
     transform: scale(0.97);
@@ -242,8 +272,10 @@ tr {
     color: #fff;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 18px -10px rgba(79, 70, 229, 0.8);
   }
-  .btn-primary:hover {
-    background: linear-gradient(135deg, #4338ca 0%, #6d28d9 100%);
+  @media (hover: hover) {
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #4338ca 0%, #6d28d9 100%);
+    }
   }
   .btn-sm {
     min-height: 28px;
@@ -265,16 +297,20 @@ tr {
     color: #fff;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 28px -12px rgba(5, 150, 105, 0.75);
   }
-  .btn-call:hover {
-    background: linear-gradient(135deg, #059669 0%, #047857 55%, #0f766e 100%);
+  @media (hover: hover) {
+    .btn-call:hover {
+      background: linear-gradient(135deg, #059669 0%, #047857 55%, #0f766e 100%);
+    }
   }
   .btn-wa {
     background: #25d366;
     border-color: #25d366;
     color: #06371b;
   }
-  .btn-wa:hover {
-    background: #1fbd5a;
+  @media (hover: hover) {
+    .btn-wa:hover {
+      background: #1fbd5a;
+    }
   }
 
   /* ---- Colour grading -------------------------------------------------------------------- */
@@ -396,9 +432,11 @@ tr {
     background: radial-gradient(closest-side, var(--gs), transparent);
     pointer-events: none;
   }
-  .tile:hover {
-    box-shadow: var(--shadow-pop);
-    transform: translateY(-1px);
+  @media (hover: hover) {
+    .tile:hover {
+      box-shadow: var(--shadow-pop);
+      transform: translateY(-1px);
+    }
   }
 
   /* Midnight hero with auroras and a fading dot grid (Today, call mode, login). */
@@ -429,10 +467,17 @@ tr {
     position: absolute;
     z-index: -1;
     border-radius: 999px;
-    filter: blur(46px);
-    opacity: 0.55;
     pointer-events: none;
-    animation: hero-drift 16s ease-in-out infinite alternate;
+    opacity: 0.5;
+    /* a soft edge drawn once, instead of a live blur that phones redraw while scrolling */
+    -webkit-mask-image: radial-gradient(closest-side, #000, transparent);
+    mask-image: radial-gradient(closest-side, #000, transparent);
+    scale: 1.5;
+  }
+  @media (min-width: 1024px) {
+    .hero-blob {
+      animation: hero-drift 16s ease-in-out infinite alternate;
+    }
   }
   @keyframes hero-drift {
     from {
@@ -452,8 +497,10 @@ tr {
     border-radius: 16px;
     transition: background-color 0.15s ease, transform 0.15s ease;
   }
-  a.glass:hover {
-    background: rgba(255, 255, 255, 0.12);
+  @media (hover: hover) {
+    a.glass:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
   }
   a.glass:active {
     transform: scale(0.98);
@@ -487,7 +534,7 @@ tr {
     width: 45%;
     background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.36), transparent);
     transform: translateX(-130%) skewX(-18deg);
-    animation: btn-shine 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    animation: btn-shine 3.8s cubic-bezier(0.4, 0, 0.2, 1) 2;
     pointer-events: none;
   }
   @keyframes btn-shine {
@@ -543,8 +590,10 @@ tr {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a1) 24%, transparent);
     transition: transform 0.1s ease, box-shadow 0.15s ease;
   }
-  .next-step:hover {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a1) 45%, transparent), 0 6px 16px -10px var(--a2);
+  @media (hover: hover) {
+    .next-step:hover {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a1) 45%, transparent), 0 6px 16px -10px var(--a2);
+    }
   }
   .next-step:active {
     transform: scale(0.985);
@@ -585,8 +634,10 @@ tr {
     color: var(--color-ink-2);
     white-space: nowrap;
   }
-  .seg > a:hover {
-    background: #f4f5fa;
+  @media (hover: hover) {
+    .seg > a:hover {
+      background: #f4f5fa;
+    }
   }
   .seg > a[aria-current='page'] {
     color: #fff;
@@ -620,9 +671,178 @@ tr {
     color: var(--color-brand);
     transition: color 0.15s ease;
   }
-  a.link:hover,
-  button.link:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    a.link:hover,
+    button.link:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+/* ---- App feel ------------------------------------------------------------------------------ */
+
+a,
+button,
+label,
+summary,
+input,
+select {
+  touch-action: manipulation;
+}
+
+/* The phone menu: up and down scrolls it, sideways swipes it shut. */
+.drawer,
+.drawer * {
+  touch-action: pan-y;
+}
+
+/* Rows and cards answer a finger straight away. */
+@media (hover: none) {
+  a:active,
+  button:active {
+    transition-duration: 0s;
+  }
+  .topbar,
+  .tabbar,
+  .btn,
+  .chip,
+  .seg {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* The installed app keeps its bars still instead of bouncing the whole page. */
+@media (display-mode: standalone) {
+  html {
+    overscroll-behavior-y: none;
+  }
+}
+
+.rise {
+  animation: rise 0.34s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+.page-in {
+  --from: translate3d(0, 6px, 0);
+  animation: page-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@media (max-width: 1023px) {
+  .page-next {
+    --from: translate3d(26px, 0, 0);
+  }
+  .page-back {
+    --from: translate3d(-26px, 0, 0);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0.2;
+    transform: var(--from);
+  }
+}
+
+/* Loading shapes. They wait a moment before showing, so a quick page never flashes them. */
+.skel-in {
+  animation: skel-in 0.18s ease-out 0.06s backwards;
+}
+@keyframes skel-in {
+  from {
+    opacity: 0;
+  }
+}
+.skel {
+  background: #e4e7f1;
+  animation: skel 1.1s ease-in-out infinite alternate;
+}
+@keyframes skel {
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* A line under the clock from the tap until the new page is there. */
+.tap-line {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 2.5px;
+  pointer-events: none;
+  background: linear-gradient(90deg, #f59e0b, #ffd34d);
+  transform-origin: left;
+  animation: tap-line 6s cubic-bezier(0.05, 0.75, 0.2, 1) 0.12s both;
+}
+@keyframes tap-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.94);
+  }
+}
+
+/* Opening animation (components/Opening.tsx). Its first frame is the launch picture. */
+#opening {
+  display: none;
+}
+html[data-opening] {
+  overflow: hidden;
+}
+html[data-opening] #opening {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  pointer-events: none;
+}
+#opening > div,
+#opening > svg {
+  position: absolute;
+  will-change: transform, opacity;
+}
+#opening > svg {
+  left: calc(50% - var(--size) / 2);
+  top: calc(var(--open-y, 50%) - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  overflow: visible;
+}
+.opening-gate {
+  left: calc(50% + var(--dx) - var(--box) / 2);
+  top: calc(var(--open-y, 50%) + var(--dy) - var(--box) / 2);
+  width: var(--box);
+  height: var(--box);
+  background: #0b1020;
+  animation: opening-gate 0.68s linear 0.42s both;
+}
+.opening-ring {
+  animation: opening-ring 0.68s linear 0.42s both;
+}
+.opening-arrow {
+  animation: opening-arrow 0.6s linear 0.06s both;
+}
+@keyframes opening-arrow {
+  0%,
+  12% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  48% {
+    transform: translate3d(-9px, 9px, 0);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+  100% {
+    transform: translate3d(340px, -340px, 0);
   }
 }
 
@@ -640,6 +860,10 @@ tr {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+  #opening,
+  #opening * {
+    animation-delay: 0s !important;
   }
 }
 

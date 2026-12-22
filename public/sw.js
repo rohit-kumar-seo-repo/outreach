@@ -15,8 +15,8 @@ self.addEventListener('push', (event) => {
       body: m.body || 'Open the app to see what needs you.',
       tag: m.tag || 'outreach',
       renotify: true,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/icon-192.png?v=2',
       data: { url: m.url || '/' },
     }),
   ];

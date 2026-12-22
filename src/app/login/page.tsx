@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { LogoTile } from '@/components/Logo';
 import { Reveal } from '@/components/motion';
 import { getSession } from '@/lib/auth/session';
 import { env } from '@/lib/env';
@@ -15,7 +16,7 @@ export default async function LoginPage() {
       <span className="hero-blob bottom-[8%] right-[6%] h-56 w-56 bg-fuchsia-500 [animation-delay:-8s]" aria-hidden />
       <div className="w-full max-w-sm">
         <Reveal className="mb-7 flex flex-col items-center text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-[20px] font-bold text-white shadow-[0_12px_30px_-10px_rgba(168,85,247,0.9)] ring-1 ring-white/25">RK</span>
+          <LogoTile size={64} className="shadow-[0_14px_34px_-12px_rgba(99,102,241,0.9)]" />
           <h1 className="mt-4 text-[24px] font-bold tracking-tight text-white">
             <span className="text-aurora">Outreach</span>
           </h1>

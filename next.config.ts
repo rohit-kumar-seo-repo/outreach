@@ -30,10 +30,13 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   serverExternalPackages: ['pg', 'imapflow', 'mailparser', 'web-push'],
+  // Going back to a tab you just left shows it at once; anything you save clears this straight away.
+  experimental: { staleTimes: { dynamic: 20 } },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
       { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+      { source: '/splash/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }] },
       { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
     ];
   },

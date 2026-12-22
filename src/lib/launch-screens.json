@@ -1,0 +1,17 @@
+{
+  "about": "iPhone screens in points and pixels per point. Each needs its own launch picture in public/splash.",
+  "phones": [
+    [440, 956, 3],
+    [430, 932, 3],
+    [428, 926, 3],
+    [420, 912, 3],
+    [414, 896, 3],
+    [414, 896, 2],
+    [414, 736, 3],
+    [402, 874, 3],
+    [393, 852, 3],
+    [390, 844, 3],
+    [375, 812, 3],
+    [375, 667, 2]
+  ]
+}

@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { AppFeel } from '@/components/AppFeel';
 import { BottomNav, Sidebar } from '@/components/Sidebar';
 import { PageTransition } from '@/components/motion';
 import { IconBadge } from '@/components/PhoneAlerts';
@@ -33,6 +35,9 @@ export default async function DashLayout({ children }: { children: React.ReactNo
   return (
     <div className="lg:flex lg:h-screen lg:overflow-hidden">
       <Sidebar email={session.email} attention={attention} />
+      <Suspense>
+        <AppFeel />
+      </Suspense>
       <IconBadge count={attention['/']} />
       <div className="min-w-0 lg:flex lg:flex-1 lg:flex-col lg:overflow-y-auto">
         {env.previewMode && (

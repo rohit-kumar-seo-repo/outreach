@@ -1,0 +1,21 @@
+{
+  "about": "The app's mark in a 512 box: an O for Outreach with the arrow of the Rohit Kumar SEO logo breaking out of it.",
+  "ring": "M364.7 294.1A130 130 0 1 1 217.9 147.3",
+  "ringWidth": 58,
+  "ringCentre": [
+    236,
+    276
+  ],
+  "ringInner": 101,
+  "arrow": "M262 250L384 128M304 128H384V208",
+  "arrowWidth": 46,
+  "gold": [
+    "#f59e0b",
+    "#ffd34d"
+  ],
+  "white": [
+    "#ffffff",
+    "#d9defc"
+  ],
+  "openingSize": 148
+}
