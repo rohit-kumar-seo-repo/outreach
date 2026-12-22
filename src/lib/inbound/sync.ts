@@ -1,6 +1,7 @@
 // The safety net behind the instant push: re-reads every inbound sheet / table through the n8n Data Bridge
 // (every 15 minutes), so a lead still arrives if a push was missed, and booking changes are picked up.
 import { recordIntegrationError, resolveIntegrationErrors } from '@/lib/errors';
+import { failureReason } from '@/lib/service-addresses';
 import { markSource } from '@/lib/sync/runs';
 import { bridgeConfigured, fetchSource } from '@/lib/sync/sheets-sync';
 import { ingestInbound, isInternalAddress, isOwnDomain } from './ingest';
@@ -34,7 +35,7 @@ export async function syncInbound(): Promise<string[]> {
       await resolveIntegrationErrors(`inbound:${source}`);
     } catch (err) {
       failed.push(source);
-      report.push(`${source} NOT REACHABLE`);
+      report.push(`${source} FAILED (${failureReason(err)})`);
       await recordIntegrationError(`inbound:${source}`, `Could not re-check ${source}: ${(err as Error).message}`, {}, 'warning');
     }
   }

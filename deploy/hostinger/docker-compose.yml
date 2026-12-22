@@ -18,8 +18,8 @@ x-release: &release
   restart: unless-stopped
   volumes:
     - outreach_release:/app:ro
-  # Lets the containers reach n8n and WAHA through their published ports on this VPS
-  # (e.g. N8N_BASE_URL=http://host.docker.internal:<n8n port>) without leaving the machine.
+  # Kept for older settings only: the published ports of n8n and WAHA change when they are recreated,
+  # so use their permanent https addresses instead (docs/SETUP.md, "Permanent addresses").
   extra_hosts:
     - "host.docker.internal:host-gateway"
   environment:

@@ -14,6 +14,7 @@ import { syncWaha } from '../lib/sync/waha';
 import { syncInstagram } from '../lib/instagram/sync';
 import { syncInbound } from '../lib/inbound/sync';
 import { runLeadAlerts } from '../lib/push/alerts';
+import { loadServiceAddresses } from '../lib/service-addresses';
 
 interface Job {
   name: string;
@@ -44,6 +45,7 @@ async function main(): Promise<void> {
   }
   await migrate(log);
   await syncRegistry();
+  await loadServiceAddresses();
   const i = env.intervals;
   const jobs: Job[] = [
     { name: 'n8n-workflows', everySec: i.workflows, run: scanN8nWorkflows },
@@ -89,6 +91,7 @@ async function main(): Promise<void> {
   // Manual "sync now" requests from the dashboard are stored in app_state.
   for (;;) {
     const now = Date.now();
+    await loadServiceAddresses().catch(() => undefined); // a change reaches the worker without a restart
     const requested = await pool()
       .query<{ value: { jobs: string[] } }>(`delete from app_state where key = 'sync_request' returning value`)
       .then((r) => r.rows[0]?.value.jobs ?? [])

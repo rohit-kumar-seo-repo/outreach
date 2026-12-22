@@ -69,6 +69,45 @@ d('inbound leads and phone alerts', () => {
     expect((await db.one<{ n: number }>('select count(*)::int as n from inbound_messages'))!.n).toBe(2);
   });
 
+  it('moves to the permanent n8n and WhatsApp addresses, but only to ones that answer', async () => {
+    const { env, setServiceAddresses } = await import('@/lib/env');
+    const { loadServiceAddresses } = await import('@/lib/service-addresses');
+    const { POST } = await import('@/app/api/ingest/addresses/route');
+    const post = (body: unknown, key = 'bridge-test-key') =>
+      POST(new Request('http://x/api/ingest/addresses', { method: 'POST', headers: { 'x-outreach-bridge-key': key }, body: JSON.stringify(body) }) as never);
+    const good = { n8n: 'https://n8n-x.srv1.hstgr.cloud', waha: 'https://waha-x.srv1.hstgr.cloud' };
+    vi.stubEnv('N8N_BASE_URL', 'http://host.docker.internal:32001');
+    vi.stubEnv('N8N_BRIDGE_URL', 'http://host.docker.internal:32001/webhook/outreach-dashboard-bridge');
+    vi.stubEnv('WAHA_BASE_URL', 'http://host.docker.internal:32002');
+    const up = new Set(['https://n8n-x.srv1.hstgr.cloud/healthz']);
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (up.has(url)) return new Response('ok');
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    });
+    try {
+      expect((await post(good, 'nope')).status).toBe(401);
+      for (const n8n of ['http://n8n-x.srv1.hstgr.cloud', 'https://evil.example', 'https://n8n-x.srv1.hstgr.cloud.evil.example', 'https://n8n-x.srv1.hstgr.cloud:8443', 'https://a:b@n8n-x.srv1.hstgr.cloud', '']) {
+        expect((await post({ ...good, n8n })).status).toBe(400);
+      }
+      expect(env.n8nBaseUrl).toBe('http://host.docker.internal:32001');
+      expect(await (await post(good)).json()).toEqual({ n8n: { before: 'ECONNREFUSED', now: 'ok', saved: true }, waha: { before: 'ECONNREFUSED', now: 'ECONNREFUSED', saved: false } });
+      expect(env.n8nBaseUrl).toBe('https://n8n-x.srv1.hstgr.cloud');
+      expect(env.bridgeUrl).toBe('https://n8n-x.srv1.hstgr.cloud/webhook/outreach-dashboard-bridge');
+      expect(env.wahaBaseUrl).toBe('http://host.docker.internal:32002'); // did not answer: unchanged
+      up.add('https://waha-x.srv1.hstgr.cloud/ping');
+      await post(good);
+      setServiceAddresses({}); // a restart reads them back
+      await loadServiceAddresses();
+      expect([env.n8nBaseUrl, env.wahaBaseUrl]).toEqual([good.n8n, good.waha]);
+      vi.stubEnv('WAHA_BASE_URL', ''); // not set up stays not set up
+      expect(env.wahaBaseUrl).toBe('');
+    } finally {
+      setServiceAddresses({});
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('refuses a wrong or missing key', async () => {
     expect((await push('website_form_leads', [form('a')], 'nope')).status).toBe(401);
     expect((await push('website_form_leads', [form('a')], '')).status).toBe(401);

@@ -40,4 +40,4 @@
 
 Each form has a second Fluent Forms webhook called "Outreach app" (Form → Settings → WebHook) next to the one it already had. It posts every field to the n8n intake with `?site=<host>&form=<id>`. Switch it off there to stop a form from arriving here. A new form needs its own webhook with the same address; a new site also has to be added in `SITE_CAMPAIGN` and in the intake's "Clean Up Form Fields" step.
 
-The worker log has one line per 15-minute check: `inbound: website_form_leads 3 rows, 1 new; …`.
+The worker log has one line per 15-minute check: `inbound: website_form_leads 3 rows, 1 new; …`. A source that could not be read says `FAILED` and why, e.g. `(ECONNREFUSED)`.

@@ -48,18 +48,27 @@ Set these in the project's **Environment** tab in hPanel. They live only on the 
 | `ADMIN_TOTP_SECRET` | recommended | Two-factor login. Create with `npm run totp-setup` and scan the QR/URI in an authenticator app. |
 | `GIT_REF` | no | Branch or tag to build (default `main`). |
 | `DOMAIN` | no | Default `outreach.rohitkumarseo.com`. |
-| `N8N_BASE_URL`, `N8N_API_KEY` | for n8n history | n8n's address and an API key (n8n → Settings → n8n API → Create API key). On this VPS the address can be `http://host.docker.internal:<n8n host port>`, the port Docker Manager shows for the n8n project. |
+| `N8N_BASE_URL`, `N8N_API_KEY` | for n8n history | n8n's address and an API key (n8n → Settings → n8n API → Create API key). Use n8n's permanent `https://…hstgr.cloud` address, not `host.docker.internal:<port>`: the port changes whenever Hostinger recreates the project (see [Permanent addresses](#permanent-addresses)). |
 | `N8N_API_KEY_2` | if needed | hPanel accepts at most 256 characters per value, and n8n keys are about 270. Put everything **before the last `.`** in `N8N_API_KEY`, and the last `.` plus the rest in `N8N_API_KEY_2`. The dashboard joins them. |
 | `N8N_BRIDGE_URL`, `N8N_BRIDGE_KEY` | for sheets | `<n8n URL>/webhook/outreach-dashboard-bridge` and the key you store in the bridge's Header Auth credential (see step 3). |
 | `HOSTINGER_MAIL_TOKENS`, `HOSTINGER_MAIL_TOKENS_2` … `_6` | for mailboxes | Hostinger Email API tokens, one per variable. One token covers the mailboxes of one mail order (rohitkumarseo.tech, adssuspensionrecovery.com, rkdigitalmedia.in). Create each with scope *All mailboxes*. |
 | `IMAP_ACCOUNTS_JSON` | alternative to tokens | `[{"address":"agency@adssuspensionrecovery.com","password":"…"}]`. Host defaults to `imap.hostinger.com:993`. Access is read-only: messages are never marked read or moved. |
-| `WAHA_BASE_URL`, `WAHA_API_KEY` | for WhatsApp | WAHA's address, e.g. `http://host.docker.internal:<WAHA host port>`, and its API key. |
+| `WAHA_BASE_URL`, `WAHA_API_KEY` | for WhatsApp | WAHA's permanent `https://…hstgr.cloud` address (same reason as n8n), and its API key. |
 | `INGEST_KEY` | for the WhatsApp send gate | Enables `POST /api/ingest/n8n` (workflows that push events) and `GET /api/ingest/waha-gate` (the pause/cap/window check the WhatsApp send workflows now make before every send — see [WHATSAPP.md](WHATSAPP.md#the-send-gate)). Without it, that check always returns "allowed" and campaign controls have no effect on sending. |
 | `BACKUP_AT`, `BACKUP_RETENTION_DAYS` | no | Nightly backup time (default `02:30`) and retention in days (default 14). |
 
 \* Set one of `ADMIN_PASSWORD` or `ADMIN_PASSWORD_HASH`.
 
 After a change, redeploy the project. The **Integrations** page lists which settings are present. It shows only yes/no, never the values.
+
+### Permanent addresses
+
+Docker Manager gives n8n and WAHA a random port that changes whenever it recreates them. An address with a port then stops working and every sync fails, which happened by 14 November 2026. The app therefore also accepts their permanent addresses from n8n:
+
+- `POST /api/ingest/addresses` with `{"n8n": "https://…", "waha": "https://…"}` and the bridge's Header Auth credential.
+- Each address is tested from inside the app first and saved in the database only if it answers. The reply says how the old and the new address did.
+- A saved address replaces the host in `N8N_BASE_URL`, `N8N_BRIDGE_URL` and `WAHA_BASE_URL`. The worker picks it up within a minute, without a restart.
+- Only `https://<name>.srv<number>.hstgr.cloud` is accepted, because the app sends its keys there. The addresses are not in this repository, which is public.
 
 ## 3. Connect the data sources
 

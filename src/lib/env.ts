@@ -82,6 +82,24 @@ function imapAccounts(): ImapAccount[] {
   }
 }
 
+export interface ServiceAddresses {
+  n8n?: string;
+  waha?: string;
+}
+
+// Permanent addresses saved in the database (see service-addresses.ts); one copy per process, shared by every bundle.
+const shared = globalThis as unknown as { __rksAddresses?: ServiceAddresses };
+
+export function setServiceAddresses(a: ServiceAddresses): void {
+  shared.__rksAddresses = a;
+}
+
+/** The configured address, on the saved permanent host when there is one. */
+function onPermanentHost(configured: string | undefined, saved: string | undefined): string {
+  if (!configured || !saved) return configured ?? '';
+  return configured.replace(/^https?:\/\/[^/]+/i, saved);
+}
+
 export const env = {
   get databaseUrl() {
     return read('DATABASE_URL') ?? 'postgres://outreach:outreach@localhost:5432/outreach';
@@ -117,13 +135,13 @@ export const env = {
   },
   // n8n
   get n8nBaseUrl() {
-    return (read('N8N_BASE_URL') ?? '').replace(/\/+$/, '');
+    return onPermanentHost(read('N8N_BASE_URL'), shared.__rksAddresses?.n8n).replace(/\/+$/, '');
   },
   get n8nApiKey() {
     return joinParts([read('N8N_API_KEY'), read('N8N_API_KEY_2'), read('N8N_API_KEY_3')]);
   },
   get bridgeUrl() {
-    return read('N8N_BRIDGE_URL') ?? '';
+    return onPermanentHost(read('N8N_BRIDGE_URL'), shared.__rksAddresses?.n8n);
   },
   get bridgeKey() {
     return read('N8N_BRIDGE_KEY') ?? '';
@@ -151,7 +169,7 @@ export const env = {
   },
   // whatsapp
   get wahaBaseUrl() {
-    return (read('WAHA_BASE_URL') ?? '').replace(/\/+$/, '');
+    return onPermanentHost(read('WAHA_BASE_URL'), shared.__rksAddresses?.waha).replace(/\/+$/, '');
   },
   get wahaApiKey() {
     return read('WAHA_API_KEY') ?? '';
