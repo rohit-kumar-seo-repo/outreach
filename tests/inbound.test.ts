@@ -44,6 +44,18 @@ describe('inbound rows', () => {
     expect(mapInbound('cal_bookings', booking, { now })?.title).toBe('30 min call');
   });
 
+  it('ignores form checks from our own site addresses, not the owner trying a form', () => {
+    const isOwnDomain = (e: string) => e.endsWith('@own.example.org');
+    const isInternal = (e: string) => e === 'me@mail.com' || isOwnDomain(e);
+    const send = (email: string) => mapInbound('website_leads', { LeadID: 'L1', 'Received (IST)': '2026-12-22 10:00:00', Name: 'A', Email: email }, { now, isInternal, isOwnDomain });
+    expect(send('test@own.example.org')).toBeNull();
+    expect(send('qa@example.invalid')).toBeNull();
+    expect(send('a@example.com')).toBeNull();
+    expect(send('me@mail.com')?.needsYou).toBe(true);
+    expect(send('sam@contest.com')?.needsYou).toBe(true);
+    expect(send('sam@latest.co.uk')?.needsYou).toBe(true);
+  });
+
   it('radar: hot posts ask for you, warm and old ones do not', () => {
     const p = { ID: 'r1', 'Found At (IST)': '2026-12-22 09:00', Link: 'https://forum.example/1', Title: 'Suspended', Source: 'Forum' };
     expect(mapInbound('intent_radar', { ...p, Priority: 'HOT' }, { now })?.needsYou).toBe(true);

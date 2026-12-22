@@ -52,6 +52,23 @@ d('inbound leads and phone alerts', () => {
   };
   const run = async (at = new Date()) => (await import('@/lib/push/alerts')).runLeadAlerts(at);
 
+  it('ignores form checks from our own sites, and the clean-up removes only those', async () => {
+    const r = await (await push('website_form_leads', [form('real'), form('qa', { email: 'test@rkdigitalmedia.in' }), form('qa2', { email: 'qa@example.invalid' })])).json();
+    expect(r).toMatchObject({ saved: 1, skipped: 2 });
+    // rows that came in before the rule existed
+    const { ingestInbound } = await import('@/lib/inbound/ingest');
+    const { mapInbound } = await import('@/lib/inbound/map');
+    const old = async (id: string, email: string) => (await ingestInbound(mapInbound('website_form_leads', form(id, { email, phone: '' }))!)).leadId;
+    await old('o1', 'test@rkdigitalmedia.in');
+    const worked = await old('o2', 'team@rohitkumarseo.com');
+    await db.q(`insert into lead_activities (lead_id, kind, body) values ($1, 'note', 'kept')`, [worked]);
+    const { readFileSync } = await import('node:fs');
+    await db.q(readFileSync('db/migrations/013_remove_form_tests.sql', 'utf8'));
+    const left = await db.q<{ email: string }>('select email from leads order by id');
+    expect(left.map((l) => l.email)).toEqual(['real@client.example', 'team@rohitkumarseo.com']);
+    expect((await db.one<{ n: number }>('select count(*)::int as n from inbound_messages'))!.n).toBe(2);
+  });
+
   it('refuses a wrong or missing key', async () => {
     expect((await push('website_form_leads', [form('a')], 'nope')).status).toBe(401);
     expect((await push('website_form_leads', [form('a')], '')).status).toBe(401);

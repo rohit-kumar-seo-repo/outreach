@@ -55,7 +55,7 @@ async function main(): Promise<void> {
     // Instagram comment + DM bot logs from n8n (via the Data Bridge), every 2 minutes
     { name: 'instagram', everySec: 120, run: syncInstagram },
     // Website forms, booked calls and radar: n8n pushes them instantly, this re-check catches anything missed
-    { name: 'inbound', everySec: i.sheets, run: syncInbound },
+    { name: 'inbound', everySec: i.sheets, run: async () => log(`inbound: ${(await syncInbound()).join('; ')}`) },
     { name: 'derive', everySec: i.derive, run: deriveLeads },
     {
       name: 'alerts',

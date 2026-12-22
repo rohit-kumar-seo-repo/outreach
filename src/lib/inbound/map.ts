@@ -72,6 +72,11 @@ function cleanEmail(v: unknown): string | null {
   return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e) ? e : null;
 }
 
+/** someone@example.com and the like: only ever typed by a test. */
+export function isTestEmail(email: string): boolean {
+  return /@example\.[a-z.]+$/i.test(email);
+}
+
 /** Only the obvious junk: a wall of links, or a message mostly in a script none of the sites use. */
 export function looksLikeSpam(text: string): boolean {
   if ((text.match(/https?:\/\//gi) ?? []).length >= 3) return true;
@@ -104,7 +109,20 @@ function form(r: { site: string; campaign: string; extId: string; when: Date | n
 }
 
 /** Returns null for rows that are not a lead for you: tests, other sites, your own bookings, old radar posts. */
-export function mapInbound(source: InboundSource, r: Row, opts: { now?: Date; isInternal?: (email: string) => boolean } = {}): InboundEvent | null {
+export function mapInbound(source: InboundSource, r: Row, opts: MapOpts = {}): InboundEvent | null {
+  const e = mapRow(source, r, opts);
+  // A form sent from one of our own site addresses is us checking the form. Your personal address still counts,
+  // so you can try a form from your phone and see it arrive.
+  return e?.kind === 'form' && e.email && (isTestEmail(e.email) || opts.isOwnDomain?.(e.email)) ? null : e;
+}
+
+interface MapOpts {
+  now?: Date;
+  isInternal?: (email: string) => boolean;
+  isOwnDomain?: (email: string) => boolean;
+}
+
+function mapRow(source: InboundSource, r: Row, opts: MapOpts): InboundEvent | null {
   const now = opts.now ?? new Date();
   switch (source) {
     // WordPress forms (rohitkumarseo.com, adssuspensionrecovery.com), stored by "Website Form Intake" in n8n

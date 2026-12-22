@@ -5,9 +5,13 @@ import { registry } from '@/lib/registry';
 import type { InboundEvent } from './map';
 
 export function isInternalAddress(email: string): boolean {
-  const { internalAddresses, internalDomains } = registry().owner;
   const e = email.toLowerCase();
-  return internalAddresses.some((a) => a.toLowerCase() === e) || internalDomains.some((d) => e.endsWith(`@${d.toLowerCase()}`));
+  return registry().owner.internalAddresses.some((a) => a.toLowerCase() === e) || isOwnDomain(e);
+}
+
+export function isOwnDomain(email: string): boolean {
+  const e = email.toLowerCase();
+  return registry().owner.internalDomains.some((d) => e.endsWith(`@${d.toLowerCase()}`));
 }
 
 export async function ingestInbound(e: InboundEvent): Promise<{ leadId: number; inserted: boolean }> {

@@ -8,6 +8,7 @@ It reads data from the tools already in place:
 - the lead sheets (through a read-only n8n webhook)
 - the Hostinger mailboxes
 - WAHA
+- the contact forms on the own websites, Cal.com bookings and the suspension radar (pushed by n8n the moment they arrive)
 
 It never sends outreach itself; the only email it sends is a reply you write in the inbox. Anything that isn't connected is shown as "Not connected" or "No data yet", never as a made-up number.
 
@@ -18,6 +19,7 @@ It is also where the leads that respond get worked, phone first: a sales pipelin
 | Today | The home screen answers two questions. **To do**: people **waiting on you** (they replied and nobody answered), **reminders due**, and hot leads **going quiet**. Each card names the next step ("Answer their question", "They asked for a call"), opens the right conversation in one tap, and has Done / Later; a ring shows how much of today is done, and an Outreach check flags sources that stopped sending. **What we got**: Sent → Replies → Interested → Meetings → Won for today, 7 days or 30 days, in total and per outreach source. Greetings, thanks, auto-replies, no's and leads already answered stay out of the way. See [Needs you](docs/METRICS.md#needs-you-focus) and [What we got](docs/METRICS.md#what-we-got-scoreboard) |
 | Leads | Everyone who responded, by pipeline stage, as a list or a drag-and-drop board; search, filters, CSV export. Each lead page has Call / WhatsApp / Email, stage, reminder, call log, notes, deal value and one timeline of every send, reply, call and note. "All contacts" still lists every sheet row with its outreach status. |
 | Call mode | One lead at a time (due reminders first, then new replies), a big Call button, and one-tap outcomes (Spoke / No answer / Busy / Wrong number) that set the next reminder and move on |
+| Phone alerts | Buzzes the phone for a website enquiry, anyone who asks for a call, and booked calls; the number on the app icon is how many people are waiting. Quiet at night. See [docs/ALERTS.md](docs/ALERTS.md) |
 | Results → Performance | Today's KPIs, a delivery funnel (scheduled → attempted → accepted → bounced / confirmed / unverified), a 30-day chart with filters, and sync health |
 | Alerts | Failed n8n runs, sync failures, overdue follow-ups, bounce spikes and daily-limit breaches. Optional email through n8n. |
 | Results (Sources) | The same **What we got** scoreboard for every source, with a plain status each (Sending, Paused, Not sending, List finished). The detailed comparison (follow-ups by step, reply / meeting / bounce rates on one shared base: unique leads contacted) is one tap away, and each source opens its own page |
@@ -32,6 +34,7 @@ It is also where the leads that respond get worked, phone first: a sales pipelin
 ## Docs
 
 - [docs/SETUP.md](docs/SETUP.md): DNS record, deployment on the Hostinger VPS, environment variables, connecting sources, backups.
+- [docs/ALERTS.md](docs/ALERTS.md): where website leads, bookings and radar posts come from, and exactly what buzzes the phone.
 - [docs/METRICS.md](docs/METRICS.md): the exact definition of every number.
 - [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md): which system feeds what, what history can be imported, and the inspection findings.
 - [docs/SECURITY.md](docs/SECURITY.md): login, secrets, read-only mail access, and open risks.
