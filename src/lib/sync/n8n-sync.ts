@@ -112,6 +112,10 @@ const walkedFully = new Set<string>();
 // run can neither block its workflow nor strain n8n again and again.
 const openTries = new Map<string, number>();
 const MAX_OPEN_TRIES = 3;
+// A long backlog is worked off over several rounds, so mail, new leads and the rest never wait behind it.
+const OPEN_BUDGET_MS = 90_000;
+// Breathing room for n8n between two runs, so live webhooks are answered quickly during a backlog.
+const OPEN_PAUSE_MS = 300;
 
 /**
  * Runs not stored yet, oldest first. `everything` ignores the "already seen" stop and walks all runs n8n
@@ -141,10 +145,18 @@ async function newExecutions(workflowId: string, everything: boolean): Promise<{
 }
 
 /** Sender and inbound workflows: opens every new run, one at a time, and reads the messages out of it. */
-async function syncWorkflowExecutions(workflowId: string, handler: (e: N8nExecution) => Promise<number>): Promise<{ seen: number; written: number }> {
+async function syncWorkflowExecutions(
+  workflowId: string,
+  handler: (e: N8nExecution) => Promise<number>,
+  deadline: number,
+): Promise<{ seen: number; written: number }> {
   const { seen, fresh } = await newExecutions(workflowId, !walkedFully.has(workflowId));
   let written = 0;
-  for (const summary of fresh) {
+  for (const [i, summary] of fresh.entries()) {
+    if (i > 0) {
+      if (Date.now() > deadline) return { seen, written }; // the next round goes on from here
+      await new Promise((r) => setTimeout(r, OPEN_PAUSE_MS));
+    }
     const id = String(summary.id);
     let exec: N8nExecution;
     try {
@@ -198,12 +210,13 @@ export async function syncN8nExecutions(): Promise<void> {
     return;
   }
   const reg = registry();
+  const deadline = Date.now() + OPEN_BUDGET_MS;
   let seen = 0;
   let written = 0;
   const failures: string[] = [];
   for (const wf of reg.workflows) {
     try {
-      const r = await syncWorkflowExecutions(wf.id, processSendExecution);
+      const r = await syncWorkflowExecutions(wf.id, processSendExecution, deadline);
       seen += r.seen;
       written += r.written;
       await resolveIntegrationErrors(`n8n:wf:${wf.id}:fetch`);
@@ -214,7 +227,7 @@ export async function syncN8nExecutions(): Promise<void> {
   }
   for (const inbound of reg.inboundWorkflows) {
     try {
-      const r = await syncWorkflowExecutions(inbound.id, (e) => processWahaInbound(e, inbound.node));
+      const r = await syncWorkflowExecutions(inbound.id, (e) => processWahaInbound(e, inbound.node), deadline);
       seen += r.seen;
       written += r.written;
       await resolveIntegrationErrors(`n8n:wf:${inbound.id}:fetch`);

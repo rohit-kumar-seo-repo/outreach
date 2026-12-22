@@ -7,6 +7,9 @@ const d = TEST_DB ? describe : describe.skip;
 d('pipeline: sheets + n8n + mailbox → leads, replies, bounces, metrics', () => {
   let db: typeof import('@/lib/db');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  // "N hours ago", but never before today started, so the test also holds shortly after midnight.
+  const dayStart = Date.parse(`${today}T00:00:00+05:30`);
+  const earlierToday = (hours: number) => Math.max(Date.now() - hours * 3600_000, dayStart + (3 - hours) * 1000);
   const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
 
   beforeAll(async () => {
@@ -59,7 +62,7 @@ d('pipeline: sheets + n8n + mailbox → leads, replies, bounces, metrics', () =>
     await syncOneSource(src('dubai_real_estate_sheet'));
 
     // n8n reports the same agency send as the sheet (same Message-ID) — processed twice (retry).
-    const sentAt = Date.now() - 3600_000;
+    const sentAt = earlierToday(1);
     const exec = {
       id: '9001',
       workflowId: 'DXQsMGCz7F6Rfay0',
@@ -85,7 +88,7 @@ d('pipeline: sheets + n8n + mailbox → leads, replies, bounces, metrics', () =>
     expect(n8nRows[0].n).toBe(1);
 
     // A Hostinger API send (no Message-ID from the API) for the Dubai campaign.
-    const dubaiAt = new Date(Date.now() - 7200_000);
+    const dubaiAt = new Date(earlierToday(2));
     await recordSendAttempt({
       idempotencyKey: 'n8n:9002:Send via Hostinger:0:0:0',
       channel: 'email',

@@ -9,6 +9,10 @@ import { q, tx } from '../db';
 import { classifyInternal } from './internal';
 import { recordSendAttempt } from './record';
 
+// Earliest moment a send can have gone out. A sheet that only knows the day is stored as noon, so an answer or
+// bounce from the same morning must be compared with the start of that day. $1 = the app's time zone.
+const sentFrom = `case when sa.time_quality = 'date_only' then date_trunc('day', sa.occurred_at at time zone $1) at time zone $1 else sa.occurred_at end`;
+
 const FREE_MAIL = ['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'hotmail.com', 'outlook.com', 'live.com', 'icloud.com', 'aol.com', 'rediffmail.com', 'proton.me', 'protonmail.com', 'zoho.com', 'gmx.com', 'mail.com', 'yandex.com'];
 
 async function propagateThreads(): Promise<void> {
@@ -160,11 +164,12 @@ async function matchInbound(): Promise<void> {
          join leads l on l.email_norm = m.from_addr
          join campaigns c on c.id = l.campaign_id and c.channel = 'email'
          join lateral (select max(sa.occurred_at) as last_at, count(*) as n from send_attempts sa
-                        where sa.lead_id = l.id and sa.result = 'accepted' and (sa.occurred_at is null or sa.occurred_at <= m.sent_at)) s on s.n > 0
+                        where sa.lead_id = l.id and sa.result = 'accepted' and (sa.occurred_at is null or ${sentFrom} <= m.sent_at)) s on s.n > 0
         where m.direction = 'inbound' and m.kind in ('message', 'auto_reply') and m.match_method is null
         order by m.id, s.last_at desc nulls last, l.is_duplicate, l.id)
      update mail_messages m set lead_id = cand.lead_id, campaign_id = cand.campaign_id, match_method = 'sender_email', match_confidence = 'medium'
        from cand where m.id = cand.mid`,
+    [env.timezone],
   );
   // (c) Same company domain only: stored as a suggestion, shown as Unmatched, never counted.
   await q(
@@ -193,10 +198,11 @@ async function linkBounces(): Promise<void> {
                join mail_messages m on m.id = b2.mail_message_id
                join send_attempts sa on sa.channel = 'email' and sa.result = 'accepted'
                 and (sa.id = b2.send_attempt_id or (b2.send_attempt_id is null and sa.recipient_norm = b2.recipient_norm))
-                and (sa.occurred_at is null or sa.occurred_at <= b2.occurred_at + interval '1 hour')
+                and (sa.occurred_at is null or ${sentFrom} <= b2.occurred_at + interval '1 hour')
               where b2.lead_id is null
               order by b2.id, (sa.id = b2.send_attempt_id) desc, (sa.mailbox_id = m.mailbox_id) desc, sa.occurred_at desc nulls last) x
       where b.id = x.bid`,
+    [env.timezone],
   );
   await q(
     `update mail_messages m set lead_id = b.lead_id, campaign_id = b.campaign_id, match_method = coalesce(m.match_method, 'bounce'), match_confidence = coalesce(m.match_confidence, 'high')

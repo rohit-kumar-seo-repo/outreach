@@ -87,4 +87,34 @@ d('n8n workflow scan self-heals its own integration error', () => {
     await syncN8nExecutions();
     expect(opened).toHaveLength(6); // everything known now
   });
+
+  it('works off a long backlog over several rounds instead of holding everything else up', async () => {
+    const { one } = db;
+    const { registry } = await import('@/lib/registry');
+    const { syncN8nExecutions } = await import('@/lib/sync/n8n-sync');
+    const wfId = registry().workflows[1]!.id;
+    const run = (id: string) => ({ id, workflowId: wfId, status: 'success', mode: 'trigger', startedAt: '2026-12-20T10:00:00.000Z', stoppedAt: '2026-12-20T10:00:05.000Z', finished: true });
+    let clock = Date.now();
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const opened: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(String(input));
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (url.pathname === '/api/v1/executions') return json({ data: url.searchParams.get('workflowId') === wfId ? ['204', '203', '202', '201'].map(run) : [], nextCursor: null });
+      const id = url.pathname.split('/').at(-1)!;
+      opened.push(id);
+      clock += 50_000; // each run takes n8n 50 seconds
+      return json({ ...run(id), data: { resultData: { runData: {} } } });
+    });
+    try {
+      await syncN8nExecutions();
+      expect(opened).toEqual(['201', '202']);
+      await syncN8nExecutions();
+      expect(opened).toEqual(['201', '202', '203', '204']);
+    } finally {
+      now.mockRestore();
+    }
+    const stored = await one<{ n: number }>(`select count(*)::int as n from n8n_executions where workflow_id = $1 and final`, [wfId]);
+    expect(stored?.n).toBe(4);
+  });
 });

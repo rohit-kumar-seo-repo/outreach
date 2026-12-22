@@ -68,16 +68,17 @@ async function main(): Promise<void> {
       },
     },
   ];
-  // First pass in dependency order: leads (sheets) before send events so events link to leads.
-  for (const job of jobs) await runJob(job);
-  const next = new Map(jobs.map((j) => [j.name, Date.now() + j.everySec * 1000]));
-  let stopping = false;
-  // Phone alerts run on their own clock: a slow sync job must never delay a buzz or a "call in 15 minutes".
+  // Phone alerts run on their own clock, from before the first pass: a slow sync job or a restart must never
+  // delay a buzz or a "call in 15 minutes".
   const alertTimer = setInterval(() => {
     runLeadAlerts()
       .then((r) => r.sent && log(`phone alerts: ${r.sent} sent`))
       .catch((err) => recordIntegrationError('job:phone-alerts', `Phone alerts failed: ${(err as Error).message}`).catch(() => undefined));
   }, 30_000);
+  // First pass in dependency order: leads (sheets) before send events so events link to leads.
+  for (const job of jobs) await runJob(job);
+  const next = new Map(jobs.map((j) => [j.name, Date.now() + j.everySec * 1000]));
+  let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
