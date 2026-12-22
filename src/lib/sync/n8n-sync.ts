@@ -1,7 +1,8 @@
 import { one, q, tx } from '../db';
 import { recordIntegrationError, redact, resolveIntegrationErrors } from '../errors';
 import { registry } from '../registry';
-import { listExecutions, listWorkflows, n8nConfigured } from './n8n-client';
+import { getExecution, listExecutions, listWorkflows, n8nConfigured } from './n8n-client';
+import { HttpError } from './http';
 import { extractFromExecution, senderNodesIn, type N8nExecution, type RunData } from './n8n-extract';
 import { recordSendAttempt } from './record';
 import { finishRun, markSource, startRun } from './runs';
@@ -105,36 +106,88 @@ async function processWahaInbound(exec: N8nExecution, nodeName: string): Promise
   return n;
 }
 
-async function syncWorkflowExecutions(workflowId: string, handler: (e: N8nExecution) => Promise<number>): Promise<{ seen: number; written: number }> {
+// Workflows whose whole kept history was walked since this process started (see newExecutions).
+const walkedFully = new Set<string>();
+// Runs n8n could not hand over, with the number of tries. After three they are skipped, so one oversized
+// run can neither block its workflow nor strain n8n again and again.
+const openTries = new Map<string, number>();
+const MAX_OPEN_TRIES = 3;
+
+/**
+ * Runs not stored yet, oldest first. `everything` ignores the "already seen" stop and walks all runs n8n
+ * still keeps: done once per start for sender workflows, so a round that broke off halfway leaves no gap.
+ */
+async function newExecutions(workflowId: string, everything: boolean): Promise<{ seen: number; fresh: N8nExecution[] }> {
+  const fresh: N8nExecution[] = [];
   let cursor: string | undefined;
   let seen = 0;
-  let written = 0;
   let knownStreak = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
     const res = await listExecutions(workflowId, cursor);
     for (const exec of res.data) {
       seen++;
-      const id = String(exec.id);
-      if (await executionIsKnownFinal(id)) {
+      if (await executionIsKnownFinal(String(exec.id))) {
         knownStreak++;
-        if (knownStreak >= KNOWN_STREAK_STOP) return { seen, written };
+        if (!everything && knownStreak >= KNOWN_STREAK_STOP) return { seen, fresh: fresh.reverse() };
         continue;
       }
       knownStreak = 0;
-      try {
-        const n = await handler(exec);
-        written += n;
-        await saveExecution(exec, n, null);
-      } catch (err) {
-        const msg = (err as Error).message;
-        await saveExecution({ ...exec, status: 'parse_error_retry' }, 0, msg);
-        await recordIntegrationError(`n8n:wf:${workflowId}`, `Could not process execution ${id}: ${msg}`, { executionId: id });
-      }
+      fresh.push(exec);
     }
     if (!res.nextCursor) break;
     cursor = res.nextCursor;
   }
+  return { seen, fresh: fresh.reverse() };
+}
+
+/** Sender and inbound workflows: opens every new run, one at a time, and reads the messages out of it. */
+async function syncWorkflowExecutions(workflowId: string, handler: (e: N8nExecution) => Promise<number>): Promise<{ seen: number; written: number }> {
+  const { seen, fresh } = await newExecutions(workflowId, !walkedFully.has(workflowId));
+  let written = 0;
+  for (const summary of fresh) {
+    const id = String(summary.id);
+    let exec: N8nExecution;
+    try {
+      exec = { ...summary, ...(await getExecution(id)) };
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) continue; // n8n cleaned it up in the meantime
+      const tries = (openTries.get(id) ?? 0) + 1;
+      openTries.set(id, tries);
+      if (tries < MAX_OPEN_TRIES) throw err; // leave n8n alone for now, the next round starts again from this run
+      openTries.delete(id);
+      await saveExecution(summary, 0, `n8n could not hand over this run: ${redact((err as Error).message)}`.slice(0, 500));
+      await recordIntegrationError(`n8n:wf:${workflowId}`, `Skipped execution ${id}: n8n could not hand it over in ${MAX_OPEN_TRIES} tries`, { executionId: id }, 'warning');
+      continue;
+    }
+    try {
+      const n = await handler(exec);
+      written += n;
+      await saveExecution(exec, n, null);
+    } catch (err) {
+      const msg = (err as Error).message;
+      await saveExecution({ ...exec, status: 'parse_error_retry' }, 0, msg);
+      await recordIntegrationError(`n8n:wf:${workflowId}`, `Could not process execution ${id}: ${msg}`, { executionId: id });
+    }
+  }
+  walkedFully.add(workflowId);
   return { seen, written };
+}
+
+/** Health only: stores whether each run worked. Only the newest failed run is opened, to learn why it failed. */
+async function syncWorkflowHealth(workflowId: string): Promise<{ seen: number }> {
+  const { seen, fresh } = await newExecutions(workflowId, false);
+  const newestFailed = fresh.filter((e) => e.status === 'error' || e.status === 'crashed').at(-1);
+  for (const summary of fresh) {
+    let exec = summary;
+    if (summary === newestFailed) {
+      exec = await getExecution(String(summary.id)).then(
+        (full) => ({ ...summary, ...full }),
+        () => summary, // too big or gone: the failure itself still counts
+      );
+    }
+    await saveExecution(exec, 0, null);
+  }
+  return { seen };
 }
 
 export async function syncN8nExecutions(): Promise<void> {
@@ -192,13 +245,10 @@ export async function syncUntrackedWorkflowExecutions(): Promise<void> {
   const tracked = [...reg.workflows.map((w) => w.id), ...reg.inboundWorkflows.map((w) => w.id)];
   const rows = await q<{ id: string }>(`select id from n8n_workflows where active and not (id = any($1::text[]))`, [tracked]);
   let seen = 0;
-  let written = 0;
   const failures: string[] = [];
   for (const wf of rows) {
     try {
-      const r = await syncWorkflowExecutions(wf.id, async () => 0);
-      seen += r.seen;
-      written += r.written;
+      seen += (await syncWorkflowHealth(wf.id)).seen;
       await resolveIntegrationErrors(`n8n:wf:${wf.id}:fetch`);
     } catch (err) {
       failures.push(wf.id);
@@ -206,7 +256,7 @@ export async function syncUntrackedWorkflowExecutions(): Promise<void> {
     }
   }
   const status = failures.length === 0 ? 'success' : failures.length < rows.length ? 'partial' : rows.length ? 'error' : 'success';
-  await finishRun(runId, status, { seen, written }, failures.length ? `${failures.length} of ${rows.length} untracked workflow(s) failed to fetch` : null);
+  await finishRun(runId, status, { seen }, failures.length ? `${failures.length} of ${rows.length} untracked workflow(s) failed to fetch` : null);
 }
 
 /** Refresh workflow active flags, detect sender workflows that the registry does not track. */

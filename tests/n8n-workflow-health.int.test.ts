@@ -48,26 +48,31 @@ d('untracked n8n workflows get health-only execution sync', () => {
       [untrackedId],
     );
 
-    vi.stubGlobal('fetch', async (url: string) => {
-      if (String(url).includes('/api/v1/executions')) {
-        return new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: '999001',
-                workflowId: untrackedId,
-                status: 'error',
-                mode: 'trigger',
-                startedAt: new Date().toISOString(),
-                stoppedAt: new Date().toISOString(),
-                finished: true,
-                data: { resultData: { error: { message: 'Sending paused by the bounce brake: 3 of 22 emails bounced in the last 2 days (13.6%, limit 3%).' } } },
-              },
-            ],
-            nextCursor: null,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
+    const run = (id: string, status: string) => ({
+      id,
+      workflowId: untrackedId,
+      status,
+      mode: 'trigger',
+      startedAt: new Date().toISOString(),
+      stoppedAt: new Date().toISOString(),
+      finished: status === 'success',
+    });
+    const opened: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(String(input));
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (url.pathname === '/api/v1/executions') {
+        // Many runs with their data in one answer is what ran n8n out of memory: the list must stay light.
+        expect(url.searchParams.get('includeData')).toBe('false');
+        return json({ data: [run('999001', 'error'), run('999000', 'success'), run('998999', 'error')], nextCursor: null });
+      }
+      if (url.pathname.startsWith('/api/v1/executions/')) {
+        const id = url.pathname.split('/').at(-1)!;
+        opened.push(id);
+        return json({
+          ...run(id, 'error'),
+          data: { resultData: { error: { message: 'Sending paused by the bounce brake: 3 of 22 emails bounced in the last 2 days (13.6%, limit 3%).' } } },
+        });
       }
       throw new Error(`unexpected fetch: ${url}`);
     });
@@ -81,6 +86,12 @@ d('untracked n8n workflows get health-only execution sync', () => {
     expect(exec?.status).toBe('error');
     expect(exec?.error_message).toContain('bounce brake');
     expect(exec?.attempts_extracted).toBe(0);
+    expect(opened).toEqual(['999001']); // only the newest failed run is opened, never a successful one
+    const stored = await one<{ n: number }>(`select count(*)::int as n from n8n_executions where workflow_id = $1 and final`, [untrackedId]);
+    expect(stored?.n).toBe(3);
+
+    await syncUntrackedWorkflowExecutions();
+    expect(opened).toEqual(['999001']); // nothing new: nothing opened again
 
     // The generic "n8n workflow failing" alert rule (alerts.ts) needs nothing registry-specific —
     // it just reads n8n_executions, so this untracked workflow is now visible to it too.

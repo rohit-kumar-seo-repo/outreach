@@ -45,4 +45,46 @@ d('n8n workflow scan self-heals its own integration error', () => {
     const healed = await one<{ resolved_at: Date | null }>(`select resolved_at from integration_errors where source_key = 'n8n:workflows'`);
     expect(healed?.resolved_at).not.toBeNull();
   });
+
+  it('opens sender runs one at a time, oldest first, picks up after a break, and skips a run n8n cannot hand over', async () => {
+    const { q, one } = db;
+    const { registry } = await import('@/lib/registry');
+    const { syncN8nExecutions } = await import('@/lib/sync/n8n-sync');
+    const wfId = registry().workflows[0]!.id;
+    const run = (id: string) => ({ id, workflowId: wfId, status: 'success', mode: 'trigger', startedAt: '2026-12-20T10:00:00.000Z', stoppedAt: '2026-12-20T10:00:05.000Z', finished: true });
+    // An earlier round stored the six newest runs, then broke off: 101 is a gap behind them.
+    for (let id = 105; id <= 110; id++) {
+      await q(`insert into n8n_executions (execution_id, workflow_id, status, started_at, final) values ($1, $2, 'success', now(), true)`, [String(id), wfId]);
+    }
+    const broken = new Set(['103']);
+    const opened: string[] = [];
+    let atOnce = 0;
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(String(input));
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+      if (url.pathname === '/api/v1/executions') {
+        expect(url.searchParams.get('includeData')).toBe('false');
+        const mine = url.searchParams.get('workflowId') === wfId;
+        return json({ data: mine ? ['110', '109', '108', '107', '106', '105', '104', '103', '102', '101'].map(run) : [], nextCursor: null });
+      }
+      const id = url.pathname.split('/').at(-1)!;
+      expect(++atOnce).toBe(1);
+      await new Promise((r) => setTimeout(r, 5));
+      atOnce--;
+      opened.push(id);
+      return broken.has(id) ? json({ message: 'too large' }, 502) : json({ ...run(id), data: { resultData: { runData: {} } } });
+    });
+
+    await syncN8nExecutions();
+    expect(opened).toEqual(['101', '102', '103']); // 104 waits until n8n has had a rest
+    await syncN8nExecutions();
+    await syncN8nExecutions();
+    expect(opened).toEqual(['101', '102', '103', '103', '103', '104']);
+    const skipped = await one<{ final: boolean; parse_error: string }>(`select final, parse_error from n8n_executions where execution_id = '103'`);
+    expect(skipped?.final).toBe(true);
+    expect(skipped?.parse_error).toContain('could not hand over');
+
+    await syncN8nExecutions();
+    expect(opened).toHaveLength(6); // everything known now
+  });
 });
