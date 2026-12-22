@@ -60,7 +60,7 @@ export function present(c: LeadCard, now = new Date()): LeadCardView {
   return {
     ...c,
     attentionLabel: attentionLabel(c, now),
-    next: nextStep({ id: c.id, attention: c.attention, replyIntent: c.replyIntent, replyHref: c.replyHref, hasPhone: !!c.links.tel }),
+    next: nextStep({ id: c.id, attention: c.attention, replyIntent: c.replyIntent, replyHref: c.replyHref, hasPhone: !!c.links.tel, replyChannel: c.replyChannel, urgency: c.urgency, booked: !!c.bookedAt }),
     whenLabel: latest ? relativeTime(latest, now) : null,
     reminderLabel: r?.label ?? null,
     reminderTone: r?.tone ?? null,

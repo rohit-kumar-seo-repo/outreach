@@ -3,6 +3,7 @@
 // wins. Counts are by when the thing happened (not cohorts), so "7 days" means the last 7 days.
 // The detailed, cohort-based comparison stays on the campaigns table (src/lib/metrics/campaigns.ts).
 import { attentionSql } from '../crm/attention';
+import type { Channel } from '../crm/queries';
 import { NEEDS_YOU_SQL, emailIntentSql, waIntentSql } from '../crm/intent';
 import { q } from '../db';
 import { env } from '../env';
@@ -26,15 +27,16 @@ export function parseRange(v: string | undefined | null, fallback: Range = '7d')
  *   idle      has leads left to contact but has not sent for 3+ days: worth a look
  *   finished  everyone on its list has been contacted
  *   new       nothing sent yet
+ *   listening leads come to you here (website forms, bookings, radar, Instagram): nothing is sent
  */
-export type SourceHealth = 'sending' | 'paused' | 'idle' | 'finished' | 'new';
+export type SourceHealth = 'listening' | 'sending' | 'paused' | 'idle' | 'finished' | 'new';
 const RECENT_MS = 3 * 86400_000;
 
 export interface SourceState {
   id: number;
   slug: string;
   name: string;
-  channel: 'email' | 'whatsapp';
+  channel: Channel;
   /** Leads still waiting for their first message. */
   remaining: number;
   contacted: number;
@@ -67,7 +69,8 @@ export interface Scoreboard {
   sources: SourceScore[];
 }
 
-export function healthOf(c: { paused: boolean; remaining: number; contacted: number; lastSendAt: Date | null }, now = new Date()): SourceHealth {
+export function healthOf(c: { channel?: Channel; paused: boolean; remaining: number; contacted: number; lastSendAt: Date | null }, now = new Date()): SourceHealth {
+  if (c.channel && c.channel !== 'email' && c.channel !== 'whatsapp') return 'listening';
   if (c.paused) return 'paused';
   if (c.lastSendAt && now.getTime() - c.lastSendAt.getTime() < RECENT_MS) return 'sending';
   if (c.contacted === 0) return 'new';
@@ -118,7 +121,9 @@ export async function scoreboard(range: Range): Promise<Scoreboard> {
            from (
              select m.lead_id, m.sent_at as at, ${emailIntentSql('m')} as it from mail_messages m where m.is_outreach_reply and m.lead_id is not null
              union all
-             select w.lead_id, w.sent_at, ${waIntentSql('w')} from wa_messages w where not w.from_me and w.lead_id is not null) x
+             select w.lead_id, w.sent_at, ${waIntentSql('w')} from wa_messages w where not w.from_me and w.lead_id is not null
+             union all
+             select i.lead_id, i.received_at, coalesce(i.intent, 'interested') from inbound_messages i where i.kind = 'form' and i.needs_you and i.lead_id is not null) x
            join leads l on l.id = x.lead_id
           where x.it <> 'auto' and ${inRange('x.at')}
           group by l.campaign_id, x.lead_id),
@@ -133,7 +138,7 @@ export async function scoreboard(range: Range): Promise<Scoreboard> {
          union
          select l.campaign_id, l.id, case l.stage when 'meeting' then 'meeting_booked' else 'won' end
            from leads l
-          where l.stage_source = 'sheet' and l.stage in ('meeting', 'won') and ${inRange('coalesce(l.last_reply_at, l.stage_changed_at)')}),
+          where l.stage_source in ('sheet', 'booking') and l.stage in ('meeting', 'won') and ${inRange('coalesce(l.last_reply_at, l.stage_changed_at)')}),
        oa as (
          select ev.campaign_id,
                 count(distinct ev.lead_id) filter (where ev.what = 'meeting_booked')::int as meetings,

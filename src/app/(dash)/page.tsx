@@ -3,11 +3,13 @@ import { Activity, AlarmClock, ArrowRight, BarChart3, Bell, Check, Filter, ListC
 import { LeadList } from '@/components/crm/LeadList';
 import { ChannelIcon, HealthPill, Scoreboard } from '@/components/crm/Scoreboard';
 import { AnimatedNumber, Reveal } from '@/components/motion';
+import { AlertsBanner } from '@/components/PhoneAlerts';
 import { ATTENTION_META, COLD_DAYS, type Attention } from '@/lib/crm/attention';
 import { greeting, longToday, money, presentAll } from '@/lib/crm/present';
 import { todayData, type LeadCard } from '@/lib/crm/queries';
 import { OPEN_STAGES, STAGE_META } from '@/lib/crm/stages';
 import { parseRange, scoreboard, sourceStates, type SourceState } from '@/lib/metrics/scoreboard';
+import { vapidKeys } from '@/lib/push/send';
 import { relativeTime } from '@/lib/time';
 
 export const metadata = { title: 'Today' };
@@ -165,7 +167,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const tab = sp.tab === 'results' ? 'results' : 'todo';
   const range = parseRange(sp.range);
-  const [d, board, states] = await Promise.all([todayData(), tab === 'results' ? scoreboard(range) : null, tab === 'todo' ? sourceStates() : null]);
+  const [d, board, states, keys] = await Promise.all([todayData(), tab === 'results' ? scoreboard(range) : null, tab === 'todo' ? sourceStates() : null, vapidKeys()]);
   const fc = d.focusCounts;
   const won = money(d.wonThisMonth.value, d.wonThisMonth.currency);
   const open = OPEN_STAGES.reduce((n, s) => n + d.counts[s], 0);
@@ -216,6 +218,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           </Link>
         </section>
       </Reveal>
+
+      <AlertsBanner publicKey={keys.publicKey} />
 
       {/* The two questions this page answers. */}
       <span id="view" className="block scroll-mt-20" aria-hidden />

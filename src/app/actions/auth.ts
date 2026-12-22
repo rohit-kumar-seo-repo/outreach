@@ -37,7 +37,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
     await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
     return { error: env.totpSecret ? 'Incorrect email, password or authenticator code.' : 'Incorrect email or password.' };
   }
-  await createSession(email, ip, userAgent);
+  await createSession(email, ip, userAgent, form.get('remember') === 'on');
   await q(`insert into audit_log (actor, action, detail) values ($1, 'login', $2)`, [email, JSON.stringify({ ip })]);
   redirect('/');
 }

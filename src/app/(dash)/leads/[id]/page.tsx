@@ -5,10 +5,13 @@ import {
   AlarmClock,
   ArrowLeft,
   ArrowRightLeft,
+  CalendarCheck,
   ExternalLink,
+  Globe,
   Mail,
   MessageCircle,
   Phone,
+  Radar,
   Reply,
   Send,
   ShieldAlert,
@@ -16,6 +19,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AttentionBadge, Avatar, IntentBadge, ReminderBadge, StageBadge } from '@/components/crm/LeadBits';
+import { InboundPanel } from '@/components/crm/InboundPanel';
+import { MarkSeen } from '@/components/PhoneAlerts';
 import { FocusActions } from '@/components/crm/FocusActions';
 import { ATTENTION_META } from '@/lib/crm/attention';
 import { DealEditor, DeleteActivityButton, LeadActionBar, LogCallPanel, NoteComposer, ReminderPicker, StagePicker, StarButton } from '@/components/crm/LeadControls';
@@ -58,6 +63,9 @@ const ICON: Record<TimelineItem['kind'], { icon: typeof Phone; cls: string }> = 
   wa_out: { icon: MessageCircle, cls: 'bg-slate-50 text-ink-2 ring-slate-200' },
   ig_in: { icon: MessageCircle, cls: 'bg-pink-50 text-pink-700 ring-pink-200' },
   ig_out: { icon: MessageCircle, cls: 'bg-slate-50 text-ink-2 ring-slate-200' },
+  form: { icon: Globe, cls: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
+  booking: { icon: CalendarCheck, cls: 'bg-teal-50 text-teal-700 ring-teal-200' },
+  radar: { icon: Radar, cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
 };
 
 function titleFor(t: TimelineItem): string {
@@ -134,10 +142,16 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const waHref = l.channel === 'whatsapp' && w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null;
   const emailHref = w.latestThread ? `/inbox?thread=${encodeURIComponent(w.latestThread)}` : null;
   const replyHref = l.replyChannel === 'whatsapp' ? (w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null) : emailHref;
+  const inboundLatest = l.replyChannel === 'website' || l.replyChannel === 'booking' || l.replyChannel === 'radar';
+  const ahead = w.inbound.filter((i) => i.kind === 'booking' && i.status === 'accepted' && i.startsAt && i.startsAt.getTime() > Date.now() - 2 * 3600_000).sort((a, b) => a.startsAt!.getTime() - b.startsAt!.getTime());
+  const inboundShown = [...ahead, ...w.inbound.filter((i) => !ahead.includes(i))].slice(0, 2);
+  // A forum post has nobody to call or email until they answer.
+  const isPost = l.channel === 'radar' && !l.links.tel && !l.email;
   const website = w.website ? (/^https?:\/\//i.test(w.website) ? w.website : `https://${w.website}`) : null;
 
   return (
     <div className="mx-auto max-w-5xl">
+      <MarkSeen leadId={l.id} />
       <div className="mb-3 flex items-center justify-between">
         <Link href="/leads" className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1.5 text-[13.5px] font-medium text-ink-2 hover:bg-white hover:text-ink">
           <ArrowLeft size={17} aria-hidden /> Leads
@@ -209,16 +223,18 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </div>
             );
           })()}
-          <div className="mt-4">
-            <LeadActionBar links={l.links} waHref={waHref} emailHref={emailHref} name={name} />
-          </div>
+          {!isPost && (
+            <div className="mt-4">
+              <LeadActionBar links={l.links} waHref={waHref} emailHref={emailHref} name={name} />
+            </div>
+          )}
         </div>
         {l.attention && (
           <div className={`attn-${l.attention} flex flex-col gap-2.5 border-t border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-fuchsia-50/60 to-amber-50/50 px-4 py-3 sm:flex-row sm:items-center sm:gap-3`}>
             <span className="flex min-w-0 flex-1 items-start gap-2.5 text-[13px] text-ink">
               <span className="pulse-dot mt-1.5 shrink-0" aria-hidden />
               <span>
-                <strong className="font-semibold">{ATTENTION_META[l.attention].label}.</strong> {l.next ? `Next: ${l.next.label.charAt(0).toLowerCase()}${l.next.label.slice(1)}.` : ATTENTION_META[l.attention].help}
+                <strong className="font-semibold">{l.next?.kind === 'meeting' ? 'You have a call' : ATTENTION_META[l.attention].label}.</strong> {l.next?.kind === 'meeting' ? `It starts at ${formatDateTime(l.bookedAt)}.` : l.next ? `Next: ${l.next.label.charAt(0).toLowerCase()}${l.next.label.slice(1)}.` : ATTENTION_META[l.attention].help}
                 {l.next && l.next.href !== `/leads/${l.id}` && (
                   <>
                     {' '}
@@ -242,7 +258,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className="space-y-4">
-          {(l.replyText || w.sheetReplyNote) && (
+          {/* A booked call that is still ahead comes first, then the latest thing they sent. */}
+          {inboundShown.map((i) => (
+            <InboundPanel key={i.id} item={i} />
+          ))}
+          {((l.replyText && !inboundLatest) || w.sheetReplyNote) && (
             <Panel
               title={l.replyChannel === 'whatsapp' ? 'Their latest WhatsApp' : 'Their latest reply'}
               action={
@@ -253,7 +273,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 ) : null
               }
             >
-              {l.replyText && <p className="rounded-2xl rounded-tl-sm bg-sky-50/70 px-4 py-3 text-[14.5px] leading-relaxed text-ink ring-1 ring-sky-100">{l.replyText}</p>}
+              {l.replyText && !inboundLatest && <p className="rounded-2xl rounded-tl-sm bg-sky-50/70 px-4 py-3 text-[14.5px] leading-relaxed text-ink ring-1 ring-sky-100">{l.replyText}</p>}
               <div className="mt-2 flex flex-wrap gap-x-3 text-[12px] text-ink-3">
                 {l.lastReplyAt && <span>{formatDateTime(l.lastReplyAt)}</span>}
                 {w.sheetReplyNote && <span>Sheet note: {w.sheetReplyNote}</span>}
@@ -269,9 +289,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </div>
           </Panel>
 
-          <Panel>
-            <LogCallPanel leadId={l.id} stage={l.stage} />
-          </Panel>
+          {!isPost && (
+            <Panel>
+              <LogCallPanel leadId={l.id} stage={l.stage} />
+            </Panel>
+          )}
 
           <Panel title="Activity">
             <NoteComposer leadId={l.id} />
@@ -333,33 +355,38 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <DealEditor leadId={l.id} value={l.dealValue} currency={l.dealCurrency} />
           </Panel>
 
-          <Panel title="Outreach">
-            <dl>
-              <Detail label="Messages sent">
-                {w.sendsAccepted}
-                {w.followupsAccepted > 0 ? ` (${w.followupsAccepted} follow-up${w.followupsAccepted === 1 ? '' : 's'})` : ''}
-              </Detail>
-              <Detail label="First contacted">{w.firstContactedAt ? formatDate(w.firstContactedAt) : '—'}</Detail>
-              <Detail label="Last contacted">{l.lastContactedAt ? formatDate(l.lastContactedAt) : '—'}</Detail>
-              <Detail label="Next follow-up">{w.nextFollowupAt ? formatDate(w.nextFollowupAt) : 'None'}</Detail>
-              <Detail label="Sheet status">{w.sheetStatus || '(blank)'}</Detail>
-              <Detail label="Sheet lead stage">{w.sheetStageText}</Detail>
-            </dl>
-            {!w.presentInSource && <p className="mt-2 text-[12px] text-warn">This row is no longer in the sheet; its history is kept.</p>}
-          </Panel>
-
-          <details className="card px-4 py-3 text-[13px]">
-            <summary className="cursor-pointer font-medium text-ink-2">Full sheet row</summary>
-            <dl className="mt-2">
-              {Object.entries(w.raw)
-                .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
-                .map(([k, v]) => (
-                  <Detail key={k} label={k}>
-                    {String(v).slice(0, 400)}
+          {/* Leads that came to us have no sheet row and no sends to show. */}
+          {(w.sourceName || w.sendsAccepted > 0) && (
+            <>
+              <Panel title="Outreach">
+                <dl>
+                  <Detail label="Messages sent">
+                    {w.sendsAccepted}
+                    {w.followupsAccepted > 0 ? ` (${w.followupsAccepted} follow-up${w.followupsAccepted === 1 ? '' : 's'})` : ''}
                   </Detail>
-                ))}
-            </dl>
-          </details>
+                  <Detail label="First contacted">{w.firstContactedAt ? formatDate(w.firstContactedAt) : '—'}</Detail>
+                  <Detail label="Last contacted">{l.lastContactedAt ? formatDate(l.lastContactedAt) : '—'}</Detail>
+                  <Detail label="Next follow-up">{w.nextFollowupAt ? formatDate(w.nextFollowupAt) : 'None'}</Detail>
+                  <Detail label="Sheet status">{w.sheetStatus || '(blank)'}</Detail>
+                  <Detail label="Sheet lead stage">{w.sheetStageText}</Detail>
+                </dl>
+                {!w.presentInSource && <p className="mt-2 text-[12px] text-warn">This row is no longer in the sheet; its history is kept.</p>}
+              </Panel>
+
+              <details className="card px-4 py-3 text-[13px]">
+                <summary className="cursor-pointer font-medium text-ink-2">Full sheet row</summary>
+                <dl className="mt-2">
+                  {Object.entries(w.raw)
+                    .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
+                    .map(([k, v]) => (
+                      <Detail key={k} label={k}>
+                        {String(v).slice(0, 400)}
+                      </Detail>
+                    ))}
+                </dl>
+              </details>
+            </>
+          )}
         </aside>
       </div>
     </div>

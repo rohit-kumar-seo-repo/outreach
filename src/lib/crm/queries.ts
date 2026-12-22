@@ -6,7 +6,14 @@ import { registry } from '../registry';
 import { addDays, localDate } from '../time';
 import { attentionOrderSql, attentionSql, endOfTodaySqlLiteral, isAttention, LAST_TOUCH_SQL, type Attention } from './attention';
 import { contactLinks, type ContactLinks } from './contact';
+import { URGENCY_SQL } from '../inbound/sql';
 import { OPEN_STAGES, STAGE_SQL, type Stage, isStage } from './stages';
+
+export const CHANNELS = ['email', 'whatsapp', 'instagram', 'website', 'booking', 'radar'] as const;
+export type Channel = (typeof CHANNELS)[number];
+export function isChannel(v: unknown): v is Channel {
+  return typeof v === 'string' && (CHANNELS as readonly string[]).includes(v);
+}
 
 export interface LeadCard {
   id: number;
@@ -18,7 +25,7 @@ export interface LeadCard {
   category: string | null;
   campaignSlug: string;
   campaignName: string;
-  channel: 'email' | 'whatsapp';
+  channel: Channel;
   sourceKey: string | null;
   stage: Stage | null;
   starred: boolean;
@@ -31,7 +38,11 @@ export interface LeadCard {
   callCount: number;
   dealValue: number | null;
   dealCurrency: string | null;
-  replyChannel: 'email' | 'whatsapp' | 'instagram' | null;
+  replyChannel: Channel | null;
+  /** While waiting on you: 'now' (website form, asks for a call), 'radar' (forum post) or 'normal'. */
+  urgency: 'now' | 'radar' | 'normal';
+  /** Start of their next booked call (until 2 hours after it began). */
+  bookedAt: Date | null;
   replyText: string | null;
   replyIntent: string | null;
   /** The in-app conversation their latest reply is in (email thread or WhatsApp chat). */
@@ -61,7 +72,8 @@ const cardCols = () => `l.id, l.name, l.email_norm as email, l.phone, l.phone_no
   l.last_call_outcome as "lastCallOutcome", l.call_count as "callCount", l.deal_value::float8 as "dealValue", l.deal_currency as "dealCurrency",
   r.ch as "replyChannel", r.body as "replyText", r.thread as "replyThread", r.session as "replySession", r.chat as "replyChat",
   l.reply_intent as "replyIntent",
-  ${attentionSql()} as attention, l.needs_reply_at as "needsReplyAt",
+  ${attentionSql()} as attention, ${URGENCY_SQL} as urgency, l.needs_reply_at as "needsReplyAt",
+  (select min(i.starts_at) from inbound_messages i where i.lead_id = l.id and i.kind = 'booking' and i.status = 'accepted' and i.starts_at > now() - interval '2 hours') as "bookedAt",
   nullif(greatest(l.last_reply_at, ${LAST_TOUCH_SQL}), '-infinity'::timestamptz) as "lastTouchAt"`;
 
 // Their latest reply on either channel (email body is cleaned in TS; it may still hold quoted history).
@@ -76,6 +88,9 @@ const REPLY_JOIN = `left join lateral (
       union all
       (select g.sent_at, 'instagram'::text, left(g.body, 1500), null::text, g.page, g.username
          from ig_messages g where g.lead_id = l.id and not g.from_me order by g.sent_at desc limit 1)
+      union all
+      (select i.received_at, case i.kind when 'form' then 'website' else i.kind end, left(coalesce(i.body, i.title, 'Filled in the form'), 1500), null::text, null::text, null::text
+         from inbound_messages i where i.lead_id = l.id and i.kind in ('form', 'booking', 'radar') order by i.received_at desc limit 1)
     ) x order by at desc nulls last limit 1) r on true`;
 
 const FROM = `from leads l join campaigns c on c.id = l.campaign_id left join sources s on s.id = l.source_id`;
@@ -126,7 +141,7 @@ export type PipelineView = 'focus' | 'open' | 'all' | 'contacts' | Stage;
 export interface PipelineQuery {
   view: PipelineView;
   campaign?: string | null;
-  channel?: 'email' | 'whatsapp' | null;
+  channel?: Channel | null;
   search?: string | null;
   due?: boolean;
   starred?: boolean;
@@ -353,13 +368,26 @@ export async function cardsByIds(ids: number[]): Promise<LeadCard[]> {
 export interface TimelineItem {
   key: string;
   at: Date | null;
-  kind: 'call' | 'note' | 'stage' | 'reminder' | 'sent' | 'send_failed' | 'reply' | 'our_reply' | 'wa_in' | 'wa_out' | 'ig_in' | 'ig_out';
+  kind: 'call' | 'note' | 'stage' | 'reminder' | 'sent' | 'send_failed' | 'reply' | 'our_reply' | 'wa_in' | 'wa_out' | 'ig_in' | 'ig_out' | 'form' | 'booking' | 'radar';
   title: string;
   body: string | null;
   meta: string | null;
   href: string | null;
   outcome: string | null;
   activityId: number | null;
+}
+
+export interface InboundItem {
+  id: number;
+  kind: 'form' | 'booking' | 'radar';
+  source: string;
+  title: string | null;
+  body: string | null;
+  link: string | null;
+  startsAt: Date | null;
+  status: string | null;
+  details: Record<string, string>;
+  receivedAt: Date;
 }
 
 export interface LeadWorkspace {
@@ -387,6 +415,8 @@ export interface LeadWorkspace {
   sheetMeetingTime: string | null;
   latestThread: string | null;
   waChat: { chatId: string; session: string } | null;
+  /** Website forms, booked calls and radar posts, newest first. */
+  inbound: InboundItem[];
   otherCampaigns: { id: number; campaignName: string; stage: string | null }[];
   timeline: TimelineItem[];
 }
@@ -432,7 +462,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
     return s || null;
   };
 
-  const [activities, sends, mails, was, others, igs] = await Promise.all([
+  const [activities, sends, mails, was, others, igs, inbound] = await Promise.all([
     q<{ id: number; kind: string; outcome: string | null; body: string | null; occurredAt: Date; createdBy: string | null }>(
       `select id, kind, outcome, body, occurred_at as "occurredAt", created_by as "createdBy" from lead_activities where lead_id = $1 order by occurred_at desc limit 200`,
       [id],
@@ -464,6 +494,11 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
     q<{ id: number; fromMe: boolean; kind: string; body: string | null; sentAt: Date; page: string; username: string; stage: string | null; reelKeyword: string | null }>(
       `select id, from_me as "fromMe", kind, body, sent_at as "sentAt", page, username, stage, reel_keyword as "reelKeyword"
          from ig_messages where lead_id = $1 order by sent_at desc limit 200`,
+      [id],
+    ),
+    q<InboundItem>(
+      `select id, kind, source, title, body, link, starts_at as "startsAt", status, details, received_at as "receivedAt"
+         from inbound_messages where lead_id = $1 order by received_at desc limit 50`,
       [id],
     ),
   ]);
@@ -510,6 +545,19 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
       body: m.bodyText ? replySnippet(m.bodyText, 600) : m.subject,
       meta: m.subject,
       href: m.threadKey ? `/inbox?thread=${encodeURIComponent(m.threadKey)}` : null,
+      outcome: null,
+      activityId: null,
+    });
+  }
+  for (const i of inbound) {
+    timeline.push({
+      key: `i${i.id}`,
+      at: i.receivedAt,
+      kind: i.kind,
+      title: i.kind === 'form' ? `Filled in the form on ${i.source}` : i.kind === 'booking' ? `Booked a call${i.status === 'accepted' ? '' : ` (${i.status})`}` : `Posted on ${i.source}`,
+      body: i.kind === 'booking' ? i.title : (i.body ?? i.title),
+      meta: null,
+      href: null,
       outcome: null,
       activityId: null,
     });
@@ -572,6 +620,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
     sheetMeetingTime: rawStr(src?.columns.meetingTime),
     latestThread,
     waChat: latestWa ? { chatId: latestWa.chatId, session: latestWa.session } : null,
+    inbound,
     otherCampaigns: others,
     timeline: timeline.slice(0, 150),
   };

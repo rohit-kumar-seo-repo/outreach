@@ -108,9 +108,13 @@ export function LeadFilters({
           onChange={(e) => push({ channel: e.target.value || null })}
           aria-label="Channel"
         >
-          <option value="">Email + WhatsApp</option>
+          <option value="">All channels</option>
+          <option value="website">Website forms</option>
+          <option value="booking">Booked calls</option>
           <option value="email">Email only</option>
           <option value="whatsapp">WhatsApp only</option>
+          <option value="instagram">Instagram</option>
+          <option value="radar">Radar posts</option>
         </select>
       </div>
     </div>

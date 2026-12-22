@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import { AlarmClock, ArrowRight, PhoneCall, Reply, Snowflake } from 'lucide-react';
+import { AlarmClock, ArrowRight, CalendarCheck, MessageSquareText, PhoneCall, Reply, Snowflake } from 'lucide-react';
 import type { LeadCardView } from '@/lib/crm/present';
 import { DismissableItem, FocusActions } from './FocusActions';
 import { AttentionBadge, Avatar, ChannelDot, ContactButtons, IntentBadge, ReminderBadge, StageBadge, StarMark } from './LeadBits';
 
-const NEXT_ICON = { reply: Reply, call: PhoneCall, followup: AlarmClock, checkin: Snowflake } as const;
+const NEXT_ICON = { reply: Reply, call: PhoneCall, followup: AlarmClock, checkin: Snowflake, post: MessageSquareText, meeting: CalendarCheck } as const;
 
 /** The one next step, as a tappable row (opens the conversation, or the lead page to call / follow up). */
 export function NextStepRow({ lead }: { lead: Pick<LeadCardView, 'next' | 'attention' | 'attentionLabel' | 'reminderLabel'> }) {

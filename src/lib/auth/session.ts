@@ -10,9 +10,12 @@ function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export async function createSession(email: string, ip: string | null, userAgent: string | null): Promise<string> {
+/** "Keep me signed in on this phone": the app on your home screen should not ask for the password twice a day. */
+export const REMEMBER_DAYS = 30;
+
+export async function createSession(email: string, ip: string | null, userAgent: string | null, remember = false): Promise<string> {
   const token = crypto.randomBytes(32).toString('base64url');
-  const expires = new Date(Date.now() + env.sessionTtlHours * 3600_000);
+  const expires = new Date(Date.now() + (remember ? Math.max(REMEMBER_DAYS * 24, env.sessionTtlHours) : env.sessionTtlHours) * 3600_000);
   await q('insert into sessions (id, user_email, expires_at, ip, user_agent) values ($1,$2,$3,$4,$5)', [
     hashToken(token),
     email,

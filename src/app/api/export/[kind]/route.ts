@@ -5,7 +5,7 @@ import { q } from '@/lib/db';
 import { env } from '@/lib/env';
 import { campaignStats } from '@/lib/metrics/campaigns';
 import { parseFilters } from '@/lib/metrics/filters';
-import { listPipeline, type PipelineView } from '@/lib/crm/queries';
+import { isChannel, listPipeline, type PipelineView } from '@/lib/crm/queries';
 import { isStage } from '@/lib/crm/stages';
 import { localDate } from '@/lib/time';
 
@@ -96,7 +96,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
       const { rows: r } = await listPipeline({
         view,
         campaign: sp.campaign || null,
-        channel: sp.channel === 'email' || sp.channel === 'whatsapp' ? sp.channel : null,
+        channel: isChannel(sp.channel) ? sp.channel : null,
         search: sp.q || null,
         due: sp.due === '1',
         starred: sp.starred === '1',

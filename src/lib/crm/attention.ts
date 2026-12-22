@@ -9,6 +9,7 @@
 //         the last thing you did: a reply on any channel, a call, a note, a stage change or Done;
 //   cold  an interested / meeting / proposal lead with no touch from either side for COLD_DAYS.
 import { env } from '../env';
+import { URGENCY_SQL } from '../inbound/sql';
 import { STAGE_SQL } from './stages';
 
 export const ATTENTION = ['reply', 'due', 'cold'] as const;
@@ -49,10 +50,11 @@ export function attentionSql(): string {
   end)`;
 }
 
-/** SQL order for a list of attention leads: replies first (newest), then reminders (earliest), then going quiet (hottest stage). */
+/** SQL order: answer-now leads (website forms, asks for a call), other replies, radar posts, then reminders (earliest), then going quiet (hottest stage). */
 export function attentionOrderSql(): string {
   const a = attentionSql();
   return `case ${a} when 'reply' then 0 when 'due' then 1 else 2 end,
+    case when ${a} = 'reply' then case ${URGENCY_SQL} when 'now' then 0 when 'normal' then 1 else 2 end end,
     case when ${a} = 'due' then l.manual_followup_at end asc nulls last,
     case when ${a} = 'reply' then l.needs_reply_at end desc nulls last,
     case ${STAGE_SQL} when 'proposal' then 0 when 'meeting' then 1 when 'interested' then 2 else 3 end,

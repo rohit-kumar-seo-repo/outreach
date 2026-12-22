@@ -10,6 +10,7 @@ The dashboard **pulls** data from the systems you already use. It never modifies
 | Sheets and data tables | Leads, statuses, schedules, and the send history the sheet records | "Outreach Dashboard — Data Bridge (read-only)" webhook in n8n, which uses n8n's own Google credential, every 15 min | `N8N_BRIDGE_URL`, `N8N_BRIDGE_KEY` |
 | Mailboxes | Sent-folder copies (verified sends and Message-IDs), replies, bounces, junk | Hostinger Email API or IMAP (read-only), every 10 min. Bodies of recent conversation mail are prefetched without changing read flags. Replies are sent through the Hostinger Email API only. | `HOSTINGER_MAIL_TOKENS` / `IMAP_ACCOUNTS_JSON` |
 | WhatsApp | Sessions, chats with contacted leads, delivered/read ticks, replies | WAHA API, every 15 min | `WAHA_BASE_URL`, `WAHA_API_KEY` |
+| Website forms, booked calls, radar | Enquiries from rohitkumarseo.com, rkdigitalmedia.in, adssuspensionrecovery.com and the builders landing page; Cal.com bookings; Google Ads suspension posts from the Intent Radar | n8n pushes each one to `POST /api/ingest/lead` as it arrives (same key as the bridge). The worker re-reads the same rows through the Data Bridge every 15 min, so a missed push still arrives. See [ALERTS.md](ALERTS.md). | `N8N_BRIDGE_KEY` |
 | Push (optional) | Events from any workflow you choose to instrument | `POST /api/ingest/n8n` | `INGEST_KEY` |
 
 ## Campaigns and their senders

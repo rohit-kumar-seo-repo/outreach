@@ -290,6 +290,78 @@
       "followup": {
         "mode": "none"
       }
+    },
+    {
+      "slug": "web-rohitkumarseo",
+      "name": "Website — rohitkumarseo.com",
+      "channel": "website",
+      "brand": "rohitkumarseo.com",
+      "description": "Enquiry form on rohitkumarseo.com.",
+      "workflowIds": [],
+      "followup": {
+        "mode": "none",
+        "note": "They came to us; there is no automatic sequence."
+      }
+    },
+    {
+      "slug": "web-rkdigitalmedia",
+      "name": "Website — rkdigitalmedia.in",
+      "channel": "website",
+      "brand": "rkdigitalmedia.in",
+      "description": "Contact form on rkdigitalmedia.in.",
+      "workflowIds": [],
+      "followup": {
+        "mode": "none",
+        "note": "They came to us; there is no automatic sequence."
+      }
+    },
+    {
+      "slug": "web-adssuspensionrecovery",
+      "name": "Website — adssuspensionrecovery.com",
+      "channel": "website",
+      "brand": "adssuspensionrecovery.com",
+      "description": "Contact form on adssuspensionrecovery.com.",
+      "workflowIds": [],
+      "followup": {
+        "mode": "none",
+        "note": "They came to us; there is no automatic sequence."
+      }
+    },
+    {
+      "slug": "web-builders-landing",
+      "name": "Builders landing page",
+      "channel": "website",
+      "brand": "rkdigitalmedia.in",
+      "description": "Enquiry form on the builders landing page.",
+      "workflowIds": [],
+      "followup": {
+        "mode": "none",
+        "note": "They came to us; there is no automatic sequence."
+      }
+    },
+    {
+      "slug": "booked-calls",
+      "name": "Booked calls (Cal.com)",
+      "channel": "booking",
+      "brand": "cal.com",
+      "description": "Calls people book on your Cal.com page.",
+      "workflowIds": [],
+      "followup": {
+        "mode": "none",
+        "note": "They came to us; there is no automatic sequence."
+      }
+    },
+    {
+      "slug": "suspension-radar",
+      "name": "Suspension radar",
+      "channel": "radar",
+      "brand": "forums",
+      "description": "Google Ads suspension posts found by the n8n Intent Radar. Hot posts ask for you for 48 hours.",
+      "workflowIds": [],
+      "followup": {
+        "mode": "none",
+        "note": "They came to us; there is no automatic sequence."
+      }
     }
   ],
   "sources": [

@@ -86,7 +86,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
                 <blockquote className="mt-4 rounded-2xl rounded-tl-sm bg-white/80 px-4 py-3 text-[15px] leading-relaxed text-ink shadow-sm ring-1 ring-line">
                   &ldquo;{lead.replyText}&rdquo;
                   <footer className="mt-1 text-[12px] text-ink-3">
-                    {lead.replyChannel === 'whatsapp' ? 'WhatsApp' : 'Email'} reply · {lead.lastReplyAt ? relativeTime(lead.lastReplyAt) : ''}
+                    {lead.replyChannel === 'whatsapp' ? 'WhatsApp reply' : lead.replyChannel === 'website' ? 'Website form' : lead.replyChannel === 'instagram' ? 'Instagram' : lead.replyChannel === 'booking' ? 'Booked call' : 'Email reply'} · {lead.lastReplyAt ? relativeTime(lead.lastReplyAt) : ''}
                   </footer>
                 </blockquote>
               )}

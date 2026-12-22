@@ -16,6 +16,7 @@ const securityHeaders = [
       "img-src 'self' data:",
       "font-src 'self' data:",
       "connect-src 'self'",
+      "worker-src 'self'",
       "frame-src 'self' blob:",
       "frame-ancestors 'none'",
       "form-action 'self'",
@@ -28,10 +29,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  serverExternalPackages: ['pg', 'imapflow', 'mailparser'],
+  serverExternalPackages: ['pg', 'imapflow', 'mailparser', 'web-push'],
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
     ];
   },

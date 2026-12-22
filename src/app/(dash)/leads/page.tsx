@@ -6,7 +6,7 @@ import { PipelineBoard } from '@/components/crm/PipelineBoard';
 import { EmptyState, fmt } from '@/components/ui';
 import { campaignOptions } from '@/lib/metrics/campaigns';
 import { presentAll } from '@/lib/crm/present';
-import { listPipeline, stageCounts, type PipelineQuery, type PipelineView } from '@/lib/crm/queries';
+import { isChannel, listPipeline, stageCounts, type PipelineQuery, type PipelineView } from '@/lib/crm/queries';
 import { OPEN_STAGES, STAGES, STAGE_META, isStage, type Stage } from '@/lib/crm/stages';
 import { LEAD_STATUS } from '@/components/status';
 
@@ -30,7 +30,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const view: PipelineView = rawView === 'focus' || rawView === 'all' || rawView === 'contacts' || rawView === 'open' || isStage(rawView) ? (rawView as PipelineView) : 'open';
   const followup = sp.followup === 'due' || sp.followup === 'today' || sp.followup === 'overdue' ? sp.followup : null;
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
-  const channel = sp.channel === 'email' || sp.channel === 'whatsapp' ? sp.channel : null;
+  const channel = isChannel(sp.channel) ? sp.channel : null;
   const base: Omit<PipelineQuery, 'view'> = {
     campaign: sp.campaign || null,
     channel,

@@ -38,7 +38,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <CampaignStatus status={c.status} />
-            <span>{c.channel === 'email' ? 'Email' : 'WhatsApp'}</span>·<span>Started {c.startedAt ? formatDate(c.startedAt) : 'unknown'}</span>·
+            <span>{({ email: 'Email', whatsapp: 'WhatsApp', instagram: 'Instagram', website: 'Website form', booking: 'Booked calls', radar: 'Radar' } as Record<string, string>)[c.channel] ?? c.channel}</span>·<span>Started {c.startedAt ? formatDate(c.startedAt) : 'unknown'}</span>·
             <span>{c.brand}</span>
           </span>
         }

@@ -1,5 +1,5 @@
 // Small presentational pieces for leads. No server imports: usable from server and client components.
-import { AlarmClock, Mail, MessageCircle, Phone, Snowflake, Star } from 'lucide-react';
+import { AlarmClock, CalendarCheck, Globe, Radar, Mail, MessageCircle, Phone, Snowflake, Star } from 'lucide-react';
 import { INTENT_META, INTENT_TINT, isIntent } from '@/lib/crm/intent';
 import { STAGE_META, type Stage } from '@/lib/crm/stages';
 import { initials } from '@/lib/crm/contact';
@@ -117,7 +117,10 @@ export function ContactButtons({
   );
 }
 
-export function ChannelDot({ channel }: { channel: 'email' | 'whatsapp' | 'instagram' | null }) {
+export function ChannelDot({ channel }: { channel: string | null }) {
+  if (channel === 'website') return <Globe size={13} className="mt-0.5 shrink-0 text-indigo-600" aria-label="Website form" />;
+  if (channel === 'booking') return <CalendarCheck size={13} className="mt-0.5 shrink-0 text-teal-600" aria-label="Booked call" />;
+  if (channel === 'radar') return <Radar size={13} className="mt-0.5 shrink-0 text-amber-600" aria-label="Radar post" />;
   if (channel === 'instagram') return <MessageCircle size={13} className="mt-0.5 shrink-0 text-pink-600" aria-label="Instagram" />;
   if (channel === 'whatsapp') return <MessageCircle size={13} className="mt-0.5 shrink-0 text-green-600" aria-label="WhatsApp" />;
   if (channel === 'email') return <Mail size={13} className="mt-0.5 shrink-0 text-brand" aria-label="Email" />;

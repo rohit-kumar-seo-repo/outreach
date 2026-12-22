@@ -2,7 +2,7 @@
 // the conversation (to answer), or the lead page (to call and log it, or follow up).
 // Pure: safe on client and server.
 
-export type NextKind = 'reply' | 'call' | 'followup' | 'checkin';
+export type NextKind = 'reply' | 'call' | 'followup' | 'checkin' | 'post' | 'meeting';
 
 export interface NextStep {
   kind: NextKind;
@@ -17,10 +17,16 @@ export function nextStep(lead: {
   /** The in-app conversation their latest reply is in (email thread or WhatsApp chat). */
   replyHref: string | null;
   hasPhone: boolean;
+  /** Where their latest message came from; website forms, radar posts and booked calls have their own step. */
+  replyChannel?: string | null;
+  urgency?: 'now' | 'radar' | 'normal';
+  booked?: boolean;
 }): NextStep | null {
   const page = `/leads/${lead.id}`;
   const chat = lead.replyHref ?? page;
   if (lead.attention === 'reply') {
+    if (lead.urgency === 'radar') return { kind: 'post', label: 'Reply on their post', href: page };
+    if (lead.replyChannel === 'website') return lead.hasPhone ? { kind: 'call', label: 'Website enquiry: call them', href: page } : { kind: 'reply', label: 'Website enquiry: email them', href: page };
     switch (lead.replyIntent) {
       case 'callback':
         // Calling happens from the lead page, where the call gets logged.
@@ -35,6 +41,7 @@ export function nextStep(lead: {
         return { kind: 'reply', label: 'Read and reply', href: chat };
     }
   }
+  if (lead.attention === 'due' && lead.booked) return { kind: 'meeting', label: 'Booked call', href: page };
   if (lead.attention === 'due') return { kind: 'followup', label: 'Follow up now', href: page };
   if (lead.attention === 'cold') return { kind: 'checkin', label: 'Check in: gone quiet', href: chat };
   return null;

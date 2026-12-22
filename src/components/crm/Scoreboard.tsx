@@ -1,7 +1,8 @@
 // "What we got": totals and one row per outreach source for a period. Server component.
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, CalendarCheck, CheckCheck, CirclePause, Mail, MessageCircle, MessageSquareReply, Send, Sparkles, Trophy } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarCheck, Camera, Globe, Radar, CheckCheck, CirclePause, Mail, MessageCircle, MessageSquareReply, Send, Sparkles, Trophy } from 'lucide-react';
 import { money } from '@/lib/crm/present';
+import type { Channel } from '@/lib/crm/queries';
 import { RANGES, isActive, type Range, type Scoreboard as Board, type SourceHealth, type SourceScore } from '@/lib/metrics/scoreboard';
 import { relativeTime } from '@/lib/time';
 
@@ -17,6 +18,7 @@ const METRICS = [
 ] as const;
 
 const HEALTH: Record<SourceHealth, { label: string; cls: string; icon?: typeof AlertTriangle }> = {
+  listening: { label: 'Always on', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   sending: { label: 'Sending', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   paused: { label: 'Paused', cls: 'bg-slate-100 text-slate-600 ring-slate-200', icon: CirclePause },
   idle: { label: 'Not sending', cls: 'bg-amber-50 text-amber-800 ring-amber-200', icon: AlertTriangle },
@@ -29,13 +31,23 @@ export function HealthPill({ health }: { health: SourceHealth }) {
   const Icon = h.icon;
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ring-1 ring-inset ${h.cls}`}>
-      {health === 'sending' ? <span className="attn-call pulse-dot !h-1.5 !w-1.5" aria-hidden /> : Icon ? <Icon size={12} aria-hidden /> : null}
+      {health === 'sending' || health === 'listening' ? <span className="attn-call pulse-dot !h-1.5 !w-1.5" aria-hidden /> : Icon ? <Icon size={12} aria-hidden /> : null}
       {h.label}
     </span>
   );
 }
 
-export function ChannelIcon({ channel, size = 30 }: { channel: 'email' | 'whatsapp'; size?: number }) {
+const OTHER_ICON = { website: [Globe, 'from-indigo-500 to-sky-500', 'Website'], booking: [CalendarCheck, 'from-teal-500 to-cyan-600', 'Booked calls'], radar: [Radar, 'from-amber-500 to-orange-600', 'Radar'], instagram: [Camera, 'from-pink-500 to-fuchsia-600', 'Instagram'] } as const;
+
+export function ChannelIcon({ channel, size = 30 }: { channel: Channel; size?: number }) {
+  if (channel !== 'email' && channel !== 'whatsapp') {
+    const [Icon, cls, title] = OTHER_ICON[channel];
+    return (
+      <span style={{ width: size, height: size }} className={`inline-flex shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br text-white ${cls}`} title={title}>
+        <Icon size={Math.round(size * 0.52)} aria-hidden />
+      </span>
+    );
+  }
   return channel === 'whatsapp' ? (
     <span style={{ width: size, height: size }} className="inline-flex shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#25d366] to-[#128c7e] text-white" title="WhatsApp">
       <MessageCircle size={Math.round(size * 0.52)} aria-hidden />
@@ -76,7 +88,7 @@ function SourceRow({ s, detail }: { s: SourceScore; detail: boolean }) {
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-3">
               <HealthPill health={s.health} />
               <span className="whitespace-nowrap">
-                {s.lastSendAt ? `last sent ${relativeTime(s.lastSendAt)}` : 'nothing sent yet'}
+                {s.health === 'listening' ? 'leads come to you here' : s.lastSendAt ? `last sent ${relativeTime(s.lastSendAt)}` : 'nothing sent yet'}
                 {s.remaining > 0 ? ` · ${n(s.remaining)} to contact` : ''}
               </span>
             </div>
@@ -138,7 +150,7 @@ export function Scoreboard({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[16.5px] font-semibold tracking-tight text-ink">What we got</h2>
-          <p className="text-[12.5px] text-ink-3">Across every email and WhatsApp source, {period}.</p>
+          <p className="text-[12.5px] text-ink-3">Across every source: email, WhatsApp, websites, Instagram and booked calls, {period}.</p>
         </div>
         <RangeSwitch range={board.range} hrefFor={hrefFor} />
       </div>

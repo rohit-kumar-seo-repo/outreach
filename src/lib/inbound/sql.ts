@@ -1,0 +1,14 @@
+import { RADAR_HOURS } from './map';
+
+/** SQL (inbound_messages aliased `i`): counts right now. Radar posts drop out after RADAR_HOURS or once answered; spam never counts. */
+export const INBOUND_LIVE_SQL = `(coalesce(i.status, '') <> 'spam' and (i.kind <> 'radar' or (i.needs_you and i.received_at > now() - interval '${RADAR_HOURS} hours')))`;
+
+/**
+ * SQL (leads aliased `l`): 'now' for a lead to answer right away (a website form, or anyone asking for a call),
+ * 'radar' for a forum post, else 'normal'. Only meaningful while the lead is waiting on you.
+ */
+export const URGENCY_SQL = `(case
+  when exists (select 1 from inbound_messages i where i.lead_id = l.id and i.kind = 'form' and i.needs_you and i.received_at >= l.needs_reply_at) then 'now'
+  when exists (select 1 from inbound_messages i where i.lead_id = l.id and i.kind = 'radar' and i.received_at >= l.needs_reply_at) then 'radar'
+  when l.reply_intent = 'callback' then 'now'
+  else 'normal' end)`;

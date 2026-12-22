@@ -1,5 +1,6 @@
 import { BottomNav, Sidebar } from '@/components/Sidebar';
 import { PageTransition } from '@/components/motion';
+import { IconBadge } from '@/components/PhoneAlerts';
 import { requireSession } from '@/lib/auth/session';
 import { attentionSql } from '@/lib/crm/attention';
 import { one } from '@/lib/db';
@@ -32,6 +33,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
   return (
     <div className="lg:flex lg:h-screen lg:overflow-hidden">
       <Sidebar email={session.email} attention={attention} />
+      <IconBadge count={attention['/']} />
       <div className="min-w-0 lg:flex lg:flex-1 lg:flex-col lg:overflow-y-auto">
         {env.previewMode && (
           <div className="sticky top-0 z-30 bg-amber-300 px-4 py-1 text-center text-[12px] font-semibold text-amber-950" role="status">

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  BellRing,
   CalendarCheck,
   ChevronDown,
   FileSpreadsheet,
@@ -38,7 +39,8 @@ const WORK: Item[] = [
 ];
 // Set-up and plumbing: rarely needed, so folded away.
 const MORE: Item[] = [
-  { href: '/alerts', label: 'Alerts', icon: Bell },
+  { href: '/notifications', label: 'Phone alerts', icon: BellRing },
+  { href: '/alerts', label: 'System alerts', icon: Bell },
   { href: '/integrations', label: 'Integrations', icon: PlugZap },
   { href: '/spreadsheets', label: 'Spreadsheets', icon: FileSpreadsheet },
   { href: '/coverage', label: 'Data coverage', icon: CalendarCheck },

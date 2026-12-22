@@ -21,6 +21,10 @@ export function LoginForm({ totp }: { totp: boolean }) {
           <input name="code" inputMode="numeric" pattern="[0-9 ]{6,7}" autoComplete="one-time-code" required className="field mt-1 w-full tracking-widest" />
         </label>
       )}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
+        <input name="remember" type="checkbox" defaultChecked className="h-5 w-5 accent-[var(--color-brand)]" />
+        Keep me signed in for 30 days
+      </label>
       {state.error && (
         <p className="rounded-md bg-critical-50 px-3 py-2 text-sm text-critical" role="alert">
           {state.error}

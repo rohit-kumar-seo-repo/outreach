@@ -3,6 +3,7 @@ import { q } from '../db';
 import { registry } from '../registry';
 import { finishRun, startRun } from './runs';
 import { NEEDS_YOU_SQL, emailIntentSql, waIntentSql } from '../crm/intent';
+import { INBOUND_LIVE_SQL } from '../inbound/sql';
 import { classifyReplies } from './intent-sync';
 import { reconcileWhatsApp } from './wa-store';
 
@@ -87,10 +88,12 @@ export async function deriveLeads(): Promise<void> {
                 (array_agg(sentiment order by sent_at desc) filter (where sentiment is not null))[1] as sentiment
            from wa_messages where not from_me and not is_auto and lead_id is not null group by lead_id),
        ig as (select lead_id, max(sent_at) as last_reply from ig_messages where not from_me and lead_id is not null group by lead_id),
+       -- website forms and booked calls count as them writing to us; a radar post only while it is worth answering
+       inb as (select i.lead_id, max(i.received_at) as last_reply from inbound_messages i where i.lead_id is not null and ${INBOUND_LIVE_SQL} group by i.lead_id),
        bo as (select lead_id, min(occurred_at) as at from bounces where lead_id is not null and bounce_type <> 'soft' group by lead_id),
        vals as (
          select l.id,
-                greatest(em.last_reply, wa.last_reply, ig.last_reply) as last_reply,
+                greatest(em.last_reply, wa.last_reply, ig.last_reply, inb.last_reply) as last_reply,
                 -- Whichever channel replied most recently decides the sentiment (a lead can reply by
                 -- both email and WhatsApp; the newer classification wins, matching last_reply_at).
                 case when wa.last_reply is not null and (em.last_reply is null or wa.last_reply >= em.last_reply) then coalesce(wa.sentiment, em.sentiment)
@@ -101,6 +104,7 @@ export async function deriveLeads(): Promise<void> {
            left join em on em.lead_id = l.id
            left join wa on wa.lead_id = l.id
            left join ig on ig.lead_id = l.id
+           left join inb on inb.lead_id = l.id
            left join bo on bo.lead_id = l.id
            left join lateral (
              select reason from suppressions s
@@ -140,7 +144,9 @@ export async function deriveLeads(): Promise<void> {
       `with r as (
          select m.lead_id, m.sent_at as at, ${emailIntentSql('m')} as it from mail_messages m where m.is_outreach_reply and m.lead_id is not null
          union all
-         select w.lead_id, w.sent_at, ${waIntentSql('w')} from wa_messages w where not w.from_me and w.lead_id is not null),
+         select w.lead_id, w.sent_at, ${waIntentSql('w')} from wa_messages w where not w.from_me and w.lead_id is not null
+         union all
+         select i.lead_id, i.received_at, coalesce(i.intent, 'interested') from inbound_messages i where i.lead_id is not null and ${INBOUND_LIVE_SQL}),
        pick as (
          select distinct on (lead_id) lead_id, it from r order by lead_id, (it not in ('greeting', 'ack', 'auto')) desc, at desc nulls last)
        update leads l set reply_intent = x.it
@@ -161,7 +167,9 @@ export async function deriveLeads(): Promise<void> {
             where not w.from_me and w.lead_id is not null and ${waIntentSql('w')} in ${NEEDS_YOU_SQL}
            union all
            -- Instagram: the DM bot marks the message where the lead asked for a call back / WhatsApp
-           select g.lead_id, g.sent_at from ig_messages g where g.needs_you and g.lead_id is not null) x
+           select g.lead_id, g.sent_at from ig_messages g where g.needs_you and g.lead_id is not null
+           union all
+           select i.lead_id, i.received_at from inbound_messages i where i.needs_you and i.lead_id is not null and ${INBOUND_LIVE_SQL}) x
           group by lead_id),
        ob as (
          select lead_id, max(at) as at from (

@@ -155,8 +155,9 @@ export async function markDone(leadId: number): Promise<ActionResult> {
   const actor = await guard();
   if (!leadIdOk(leadId)) return { ok: false, error: 'Invalid lead' };
   const ok = await tx(async (c) => {
-    const cur = await one<{ st: string | null; due: boolean | null }>(
-      `select ${STAGE_SQL} as st, (l.manual_followup_at < ${endOfTodaySqlLiteral()}) as due from leads l where l.id = $1`,
+    const cur = await one<{ st: string | null; due: boolean | null; radar: boolean }>(
+      `select ${STAGE_SQL} as st, (l.manual_followup_at < ${endOfTodaySqlLiteral()}) as due, c.channel = 'radar' as radar
+         from leads l join campaigns c on c.id = l.campaign_id where l.id = $1`,
       [leadId],
       c,
     );
@@ -165,7 +166,8 @@ export async function markDone(leadId: number): Promise<ActionResult> {
       await q(`update leads set manual_followup_at = null where id = $1`, [leadId], c);
       await q(`insert into lead_activities (lead_id, kind, outcome, body, created_by) values ($1, 'reminder', 'cleared', 'Marked done', $2)`, [leadId, actor], c);
     }
-    if (cur.st === 'new') await applyStage(leadId, 'contacted', actor, c);
+    // A radar post you answered is finished, not a conversation: it stays out of the pipeline.
+    if (cur.st === 'new' && !cur.radar) await applyStage(leadId, 'contacted', actor, c);
     await q(`update leads set attention_cleared_at = now() where id = $1`, [leadId], c);
     await audit(actor, 'mark_done', leadId, { stage: cur.st, reminderDone: !!cur.due }, c);
     return true;

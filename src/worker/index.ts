@@ -12,6 +12,8 @@ import { scanN8nWorkflows, syncN8nExecutions, syncUntrackedWorkflowExecutions } 
 import { syncSheets } from '../lib/sync/sheets-sync';
 import { syncWaha } from '../lib/sync/waha';
 import { syncInstagram } from '../lib/instagram/sync';
+import { syncInbound } from '../lib/inbound/sync';
+import { runLeadAlerts } from '../lib/push/alerts';
 
 interface Job {
   name: string;
@@ -52,6 +54,8 @@ async function main(): Promise<void> {
     { name: 'waha', everySec: i.waha, run: syncWaha },
     // Instagram comment + DM bot logs from n8n (via the Data Bridge), every 2 minutes
     { name: 'instagram', everySec: 120, run: syncInstagram },
+    // Website forms, booked calls and radar: n8n pushes them instantly, this re-check catches anything missed
+    { name: 'inbound', everySec: i.sheets, run: syncInbound },
     { name: 'derive', everySec: i.derive, run: deriveLeads },
     {
       name: 'alerts',
@@ -66,10 +70,17 @@ async function main(): Promise<void> {
   for (const job of jobs) await runJob(job);
   const next = new Map(jobs.map((j) => [j.name, Date.now() + j.everySec * 1000]));
   let stopping = false;
+  // Phone alerts run on their own clock: a slow sync job must never delay a buzz or a "call in 15 minutes".
+  const alertTimer = setInterval(() => {
+    runLeadAlerts()
+      .then((r) => r.sent && log(`phone alerts: ${r.sent} sent`))
+      .catch((err) => recordIntegrationError('job:phone-alerts', `Phone alerts failed: ${(err as Error).message}`).catch(() => undefined));
+  }, 30_000);
   const stop = async () => {
     if (stopping) return;
     stopping = true;
     log('shutting down');
+    clearInterval(alertTimer);
     await pool().end().catch(() => undefined);
     process.exit(0);
   };

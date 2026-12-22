@@ -7,6 +7,7 @@ import { migrate } from '../lib/migrate';
 import { registry } from '../lib/registry';
 import { syncRegistry } from '../lib/registry/sync';
 import { evaluateAlerts } from '../lib/alerts';
+import { ingestRows } from '../lib/inbound/sync';
 import { deriveLeads } from '../lib/sync/derive';
 import { classifyInternal } from '../lib/sync/internal';
 import { recordSendAttempt } from '../lib/sync/record';
@@ -29,7 +30,7 @@ async function main() {
   const now = Date.now();
   const cities = ['Sample City A', 'Sample City B', 'Sample City C'];
 
-  for (const camp of reg.campaigns.filter((c) => c.channel !== 'instagram')) {
+  for (const camp of reg.campaigns.filter((c) => c.channel === 'email' || c.channel === 'whatsapp')) {
     await q(`update campaigns set status = $2 where slug = $1`, [camp.slug, camp.slug === 'dubai-clinics-batch2' || camp.slug === 'aesthetic-clinics-rkd' ? 'paused' : 'active']);
   }
   const senders: Record<string, string[]> = {};
@@ -59,7 +60,7 @@ async function main() {
   for (const src of reg.sources) {
     const slug = typeof src.campaign === 'string' ? src.campaign : src.campaign.default;
     const camp = reg.campaigns.find((c) => c.slug === slug)!;
-    if (camp.channel === 'instagram') continue;
+    if (camp.channel !== 'email' && camp.channel !== 'whatsapp') continue;
     const source = (await q<{ id: number }>(`select id from sources where key = $1`, [src.key]))[0];
     const n = sizes[slug] ?? 30;
     await q(`update sources set last_sync_at = now(), last_success_at = now() - interval '4 minutes', last_status = 'ok', row_count = $2, columns = $3 where id = $1`, [
@@ -324,6 +325,19 @@ async function main() {
     `update leads set stage = 'interested', stage_source = 'manual', stage_changed_at = last_reply_at + interval '1 hour', last_activity_at = last_reply_at + interval '1 hour'
       where id = (select id from leads where last_reply_at < now() - interval '6 days' and not suppressed and stage is null order by last_reply_at desc limit 1)`,
   );
+  // Leads that come to us: website forms, a booked call and radar posts.
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  await ingestRows('website_form_leads', [
+    { lead_id: 's1', received_at: ago(6), site: 'rohitkumarseo.com', name: 'Sample Enquirer', email: 'enquirer@client-sample.invalid', phone: '+44 7700 900123', service: 'SEO for my clinic', message: 'SAMPLE: We have two clinics and most enquiries come from ads. Can you call me today after 4?', page: 'https://rohitkumarseo.com/contact/' },
+    { lead_id: 's2', received_at: ago(95), site: 'adssuspensionrecovery.com', name: 'Sample Advertiser', email: 'advertiser@client-sample.invalid', phone: '', service: 'Suspicious payments', message: 'SAMPLE: Account suspended since Friday, how much do you charge?', page: 'https://adssuspensionrecovery.com/contact/' },
+  ]);
+  await ingestRows('cal_bookings', [
+    { uid: 's3', title: '30 min strategy call between Rohit and Sample Booker', start_time: ago(-180), duration_minutes: 30, attendee_name: 'Sample Booker', attendee_email: 'booker@client-sample.invalid', status: 'accepted', meeting_url: 'https://meet.example.com/sample', cal_created_at: ago(300) },
+  ]);
+  await ingestRows('intent_radar', [
+    { ID: 's4', 'Found At (IST)': ago(200), Priority: 'HOT', Source: 'Google Ads Community', 'Issue Type': 'Circumventing systems', Title: 'SAMPLE: Account suspended for circumventing systems, appeal denied twice', Link: 'https://support.google.com/google-ads/community', 'Reply To Paste': 'SAMPLE reply: Sorry to hear this. Two quick checks before you appeal again…', 'DM Line': 'SAMPLE DM: Happy to look at the account with you.' },
+  ]);
+  await deriveLeads();
   await evaluateAlerts();
   console.log('Preview database seeded with SAMPLE data.');
   await pool().end();
