@@ -1,6 +1,6 @@
 'use client';
 
-import { AlarmClock, LayoutGrid, List, Loader2, Search, Star, X } from 'lucide-react';
+import { AlarmClock, LayoutGrid, List, Loader2, Search, SlidersHorizontal, Star, Users, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
@@ -8,9 +8,12 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 export function LeadFilters({
   campaigns,
   showModeToggle,
+  everyone,
 }: {
   campaigns: { value: string; label: string }[];
   showModeToggle: boolean;
+  /** Showing everyone contacted, not only those who answered. */
+  everyone: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -44,6 +47,8 @@ export function LeadFilters({
 
   const due = sp.get('due') === '1';
   const starred = sp.get('starred') === '1';
+  const active = [due, starred, everyone, !!sp.get('campaign'), !!sp.get('channel')].filter(Boolean).length;
+  const [open, setOpen] = useState(active > 0);
   const mode = sp.get('mode') === 'board' ? 'board' : 'list';
 
   return (
@@ -69,6 +74,9 @@ export function LeadFilters({
             </button>
           ) : null}
         </label>
+        <button type="button" className="btn h-11 shrink-0 !rounded-xl" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <SlidersHorizontal size={16} aria-hidden /> <span className={active ? '' : 'sr-only sm:not-sr-only'}>Filter{active ? ` (${active})` : ''}</span>
+        </button>
         {showModeToggle && (
           <div className="hidden rounded-xl bg-white p-1 shadow-[var(--shadow-card)] ring-1 ring-line md:flex" role="group" aria-label="Layout">
             <button type="button" onClick={() => push({ mode: null })} aria-pressed={mode === 'list'} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium ${mode === 'list' ? 'bg-ink text-white' : 'text-ink-2 hover:bg-slate-100'}`}>
@@ -80,7 +88,10 @@ export function LeadFilters({
           </div>
         )}
       </div>
-      <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <div className={`${open ? 'flex' : 'hidden'} flex-wrap items-center gap-1.5`}>
+        <button type="button" className="chip" aria-pressed={everyone} onClick={() => push({ view: everyone ? null : 'contacts', lane: null })}>
+          <Users size={14} aria-hidden /> Also those who never replied
+        </button>
         <button type="button" className="chip" aria-pressed={due} onClick={() => push({ due: due ? null : '1' })}>
           <AlarmClock size={14} aria-hidden /> Reminders due
         </button>
@@ -88,7 +99,7 @@ export function LeadFilters({
           <Star size={14} aria-hidden /> Starred
         </button>
         <select
-          className="chip appearance-none pr-7"
+          className="chip max-w-full appearance-none truncate pr-7"
           style={{ backgroundImage: 'linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%)', backgroundPosition: 'calc(100% - 14px) 55%, calc(100% - 10px) 55%', backgroundSize: '4px 4px', backgroundRepeat: 'no-repeat' }}
           value={sp.get('campaign') ?? ''}
           onChange={(e) => push({ campaign: e.target.value || null })}
@@ -102,7 +113,7 @@ export function LeadFilters({
           ))}
         </select>
         <select
-          className="chip appearance-none pr-7"
+          className="chip max-w-full appearance-none truncate pr-7"
           style={{ backgroundImage: 'linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%)', backgroundPosition: 'calc(100% - 14px) 55%, calc(100% - 10px) 55%', backgroundSize: '4px 4px', backgroundRepeat: 'no-repeat' }}
           value={sp.get('channel') ?? ''}
           onChange={(e) => push({ channel: e.target.value || null })}

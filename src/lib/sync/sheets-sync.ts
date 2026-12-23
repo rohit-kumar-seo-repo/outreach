@@ -22,12 +22,13 @@ export function bridgeConfigured(): boolean {
   return !!env.bridgeUrl && !!env.bridgeKey;
 }
 
-export async function fetchSource(key: string): Promise<BridgeResponse> {
+export async function fetchSource(key: string, opts: { timeoutMs?: number; retries?: number } = {}): Promise<BridgeResponse> {
   const res = await fetchJson<BridgeResponse | BridgeResponse[]>(env.bridgeUrl, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'X-Outreach-Bridge-Key': env.bridgeKey },
     body: JSON.stringify({ source: key }),
     timeoutMs: 90_000,
+    ...opts,
   });
   const body = Array.isArray(res) ? res[0] : res;
   if (!body || body.ok !== true || !Array.isArray(body.rows)) {

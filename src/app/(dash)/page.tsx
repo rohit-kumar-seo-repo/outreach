@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { Activity, AlarmClock, ArrowRight, BarChart3, Bell, Check, Filter, ListChecks, MessageSquareReply, PartyPopper, Phone, Snowflake, Trophy } from 'lucide-react';
+import { Activity, ArrowRight, BarChart3, Bell, Check, Coffee, ListChecks, PartyPopper, Phone, Sun, Trophy, Zap } from 'lucide-react';
 import { LeadList } from '@/components/crm/LeadList';
 import { ChannelIcon, HealthPill, Scoreboard } from '@/components/crm/Scoreboard';
 import { AnimatedNumber, Reveal } from '@/components/motion';
 import { AlertsBanner } from '@/components/PhoneAlerts';
-import { ATTENTION_META, COLD_DAYS, type Attention } from '@/lib/crm/attention';
+import { Fold } from '@/components/ui';
+import { COLD_DAYS, LANE_META, type Lane } from '@/lib/crm/attention';
 import { greeting, longToday, money, presentAll } from '@/lib/crm/present';
 import { todayData, type LeadCard } from '@/lib/crm/queries';
 import { OPEN_STAGES, STAGE_META } from '@/lib/crm/stages';
@@ -14,7 +15,6 @@ import { relativeTime } from '@/lib/time';
 
 export const metadata = { title: 'Today' };
 
-const PER_SECTION = 30;
 const FINISHED_RECENTLY_MS = 14 * 86400_000;
 
 function plural(n: number, one: string, many: string) {
@@ -22,14 +22,12 @@ function plural(n: number, one: string, many: string) {
 }
 
 /** One sentence that says what needs you, or that nothing does. */
-function summary(reply: number, due: number, cold: number): string {
-  const parts: string[] = [];
-  if (reply) parts.push(`${plural(reply, 'person is', 'people are')} waiting on you`);
-  if (due) parts.push(plural(due, 'reminder is due', 'reminders are due'));
-  if (cold) parts.push(`${plural(cold, 'hot lead is', 'hot leads are')} going quiet`);
-  if (parts.length === 0) return 'Nothing needs you right now. Everyone else is waiting on their side or was filtered out.';
-  const last = parts.pop();
-  return `${parts.length ? `${parts.join(', ')} and ${last}` : last}.`;
+function summary(now: number, today: number, free: number): string {
+  const rest = free ? ` ${plural(free, 'lead', 'leads')} can wait until you are free.` : '';
+  if (now && today) return `${plural(now, 'person needs', 'people need')} an answer right away, and ${today} more before evening.${rest}`;
+  if (now) return `${plural(now, 'person needs', 'people need')} an answer right away.${rest}`;
+  if (today) return `Nothing urgent. ${plural(today, 'person needs', 'people need')} you before evening.${rest}`;
+  return free ? `Nobody is waiting on you.${rest}` : 'Nothing needs you right now. Everyone else is waiting on their side or was filtered out.';
 }
 
 /** Done today out of everything that needed you today. */
@@ -78,88 +76,79 @@ function ProgressRing({ done, left }: { done: number; left: number }) {
   );
 }
 
-function HeroChip({ href, label, value, attn }: { href: string; label: string; value: number; attn: string }) {
+function HeroChip({ lane, value }: { lane: Lane; value: number }) {
   return (
-    <Link href={href} className={`glass ${attn} flex items-center gap-2 px-2.5 py-2 sm:px-3`}>
+    <Link href={`/#${lane}`} className={`glass lane-${lane} flex items-center gap-2 px-2.5 py-2 sm:px-3`}>
       <span className="text-[19px] font-bold leading-none tabular sm:text-[22px]">
         <AnimatedNumber value={value} />
       </span>
-      <span className="min-w-0 text-[11px] font-medium leading-tight text-indigo-100/80 sm:text-[12.5px]">{label}</span>
+      <span className="min-w-0 text-[12px] font-medium leading-tight text-indigo-100/80 sm:text-[12.5px]">{LANE_META[lane].title}</span>
     </Link>
   );
 }
 
-const SECTION_ICON: Record<Attention, React.ReactNode> = {
-  reply: <MessageSquareReply size={16} aria-hidden />,
-  due: <AlarmClock size={16} aria-hidden />,
-  cold: <Snowflake size={16} aria-hidden />,
+const LANE_ICON: Record<Lane, React.ReactNode> = {
+  now: <Zap size={16} aria-hidden />,
+  today: <Sun size={16} aria-hidden />,
+  free: <Coffee size={16} aria-hidden />,
 };
-const SECTION_ID: Record<Attention, string> = { reply: 'waiting', due: 'due', cold: 'quiet' };
 
-function FocusSection({ attn, leads, total, delay }: { attn: Attention; leads: LeadCard[]; total: number; delay: number }) {
+function LaneSection({ lane, leads, total, delay }: { lane: Lane; leads: LeadCard[]; total: number; delay: number }) {
   if (leads.length === 0) return null;
-  const m = ATTENTION_META[attn];
+  const m = LANE_META[lane];
   return (
     <Reveal as="section" className="mt-6" delay={delay}>
-      <span id={SECTION_ID[attn]} className="block scroll-mt-24" aria-hidden />
+      <span id={lane} className="block scroll-mt-24" aria-hidden />
       <div className="mb-3 flex items-center gap-3">
-        <span className={`icon-grad attn-${attn}`}>{SECTION_ICON[attn]}</span>
+        <span className={`icon-grad lane-${lane}`}>{LANE_ICON[lane]}</span>
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-[16.5px] font-semibold tracking-tight text-ink">
             {m.title}
             <span className="rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-ink-2 ring-1 ring-line tabular">{total}</span>
           </h2>
-          <p className="text-[12.5px] text-ink-3">{m.help}</p>
+          <p className="text-[12.5px] text-ink-3">{m.when}</p>
         </div>
         {total > leads.length && (
-          <Link href="/leads?view=focus" className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-brand hover:underline">
-            All <ArrowRight size={14} aria-hidden />
+          <Link href={`/leads?view=focus&lane=${lane}`} className="flex min-h-10 shrink-0 items-center gap-1 text-[13px] font-medium text-brand hover:underline">
+            All {total} <ArrowRight size={14} aria-hidden />
           </Link>
         )}
       </div>
-      <LeadList leads={presentAll(leads.slice(0, PER_SECTION))} actions />
+      <LeadList leads={presentAll(leads)} actions />
     </Reveal>
   );
 }
 
 /** Sources that stopped sending while leads are still waiting, or just ran out of leads. */
-function OutreachCheck({ states }: { states: SourceState[] }) {
+function sourceIssues(states: SourceState[]): SourceState[] {
   const now = Date.now();
-  const issues = states.filter((s) => s.health === 'idle' || (s.health === 'finished' && s.lastSendAt && now - s.lastSendAt.getTime() < FINISHED_RECENTLY_MS));
+  return states.filter((s) => s.health === 'idle' || (s.health === 'finished' && s.lastSendAt && now - s.lastSendAt.getTime() < FINISHED_RECENTLY_MS));
+}
+
+function OutreachCheck({ issues }: { issues: SourceState[] }) {
   if (issues.length === 0) return null;
   return (
-    <Reveal as="section" className="mt-7" delay={0.1}>
-      <div className="mb-3 flex items-center gap-3">
-        <span className="icon-grad attn-due">
-          <Activity size={16} aria-hidden />
-        </span>
-        <div>
-          <h2 className="text-[16.5px] font-semibold tracking-tight text-ink">Outreach check</h2>
-          <p className="text-[12.5px] text-ink-3">Sources that stopped sending or ran out of leads.</p>
-        </div>
-      </div>
-      <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
-        {issues.map((s) => (
-          <li key={s.id} className="card relative transition-shadow hover:shadow-[var(--shadow-pop)]">
-            <Link href={`/campaigns/${s.slug}`} className="absolute inset-0 rounded-[inherit]" aria-label={`Open ${s.name}`} />
-            <div className="pointer-events-none flex items-start gap-3 p-3.5">
-              <ChannelIcon channel={s.channel} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-[14.5px] font-semibold text-ink">{s.name}</span>
-                  <HealthPill health={s.health} />
-                </div>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2">
-                  {s.health === 'idle'
-                    ? `${plural(s.remaining, 'lead is', 'leads are')} still waiting, but the last message went out ${s.lastSendAt ? relativeTime(s.lastSendAt) : 'at an unknown time'}. Check that its workflow is running.`
-                    : `Everyone on its list has been contacted (last message ${relativeTime(s.lastSendAt)}). Add more leads to keep it going.`}
-                </p>
+    <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+      {issues.map((s) => (
+        <li key={s.id} className="card relative transition-shadow hover:shadow-[var(--shadow-pop)]">
+          <Link href={`/campaigns/${s.slug}`} className="absolute inset-0 rounded-[inherit]" aria-label={`Open ${s.name}`} />
+          <div className="pointer-events-none flex items-start gap-3 p-3.5">
+            <ChannelIcon channel={s.channel} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-[14.5px] font-semibold text-ink">{s.name}</span>
+                <HealthPill health={s.health} />
               </div>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2">
+                {s.health === 'idle'
+                  ? `${plural(s.remaining, 'lead is', 'leads are')} still waiting, but the last message went out ${s.lastSendAt ? relativeTime(s.lastSendAt) : 'at an unknown time'}. Check that its workflow is running.`
+                  : `Everyone on its list has been contacted (last message ${relativeTime(s.lastSendAt)}). Add more leads to keep it going.`}
+              </p>
             </div>
-          </li>
-        ))}
-      </ul>
-    </Reveal>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -170,6 +159,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const [d, board, states, keys] = await Promise.all([todayData(), tab === 'results' ? scoreboard(range) : null, tab === 'todo' ? sourceStates() : null, vapidKeys()]);
   const fc = d.focusCounts;
   const won = money(d.wonThisMonth.value, d.wonThisMonth.currency);
+  const todo = fc.now + fc.today;
+  const issues = states ? sourceIssues(states) : [];
+  const toCheck = issues.length + d.openAlerts;
   const open = OPEN_STAGES.reduce((n, s) => n + d.counts[s], 0);
 
   return (
@@ -192,15 +184,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 {greeting()}, <span className="text-aurora">Rohit</span>
               </h1>
               {/* On a phone the three chips below already say this, so the sentence only shows when all is clear. */}
-              <p className={`mt-2 max-w-2xl text-[14px] leading-snug text-indigo-100/85 sm:block sm:text-[15.5px] ${fc.total > 0 ? 'hidden' : ''}`}>{summary(fc.reply, fc.due, fc.cold)}</p>
+              <p className={`mt-2 max-w-2xl text-[14px] leading-snug text-indigo-100/85 sm:block sm:text-[15.5px] ${todo > 0 ? 'hidden' : ''}`}>{summary(fc.now, fc.today, fc.free)}</p>
             </div>
-            <ProgressRing done={d.doneToday} left={fc.total} />
+            <ProgressRing done={d.doneToday} left={todo} />
           </div>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
-            <HeroChip href="/#waiting" label="waiting on you" value={fc.reply} attn="attn-reply" />
-            <HeroChip href="/#due" label="reminders due" value={fc.due} attn="attn-due" />
-            <HeroChip href="/#quiet" label="going quiet" value={fc.cold} attn="attn-cold" />
+            <HeroChip lane="now" value={fc.now} />
+            <HeroChip lane="today" value={fc.today} />
+            <HeroChip lane="free" value={fc.free} />
           </div>
 
           <Link href="/call" className="grad-call btn-shine group mt-3 flex items-center gap-3.5 rounded-2xl px-4 py-3 transition-transform active:scale-[0.99] sm:px-5">
@@ -226,7 +218,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <nav className="seg mt-4" aria-label="View">
         <Link href="/" aria-current={tab === 'todo' ? 'page' : undefined} scroll={false}>
           <ListChecks size={17} aria-hidden /> To do
-          {fc.total > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[11.5px] tabular ${tab === 'todo' ? 'bg-white/20' : 'bg-brand-50 text-brand'}`}>{fc.total}</span>}
+          {todo > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[11.5px] tabular ${tab === 'todo' ? 'bg-white/20' : 'bg-brand-50 text-brand'}`}>{todo}</span>}
         </Link>
         <Link href={`/?tab=results${range !== '7d' ? `&range=${range}` : ''}`} aria-current={tab === 'results' ? 'page' : undefined} scroll={false}>
           <BarChart3 size={17} aria-hidden /> What we got
@@ -235,18 +227,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {tab === 'todo' ? (
         <>
-          {d.openAlerts > 0 && (
-            <Reveal className="mt-4">
-              <Link href="/alerts" className="flex items-center gap-3 rounded-2xl border border-red-200 bg-critical-50 px-4 py-3 text-[13.5px] text-ink">
-                <Bell size={17} className="text-critical" aria-hidden />
-                <span className="flex-1">
-                  {plural(d.openAlerts, 'system alert needs', 'system alerts need')} a look (failed runs, sync errors or limits)
-                </span>
-                <ArrowRight size={16} aria-hidden />
-              </Link>
-            </Reveal>
-          )}
-
           {fc.total === 0 ? (
             <Reveal className="mt-6" delay={0.05}>
               <div className="card flex flex-col items-center px-6 py-10 text-center">
@@ -255,7 +235,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </span>
                 <h2 className="mt-3 text-[17px] font-semibold text-ink">All clear</h2>
                 <p className="mt-1 max-w-sm text-[13.5px] text-ink-2">
-                  Nobody is waiting on you, no reminders are due and no hot lead has gone quiet. New replies that need you will show up here.
+                  Nobody is waiting on you, and no good lead has gone quiet. New leads that need you will show up here.
                 </p>
                 <Link href="/?tab=results" className="btn btn-primary mt-4">
                   See what we got <ArrowRight size={15} aria-hidden />
@@ -264,31 +244,67 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </Reveal>
           ) : (
             <>
-              <FocusSection attn="reply" leads={d.focus.reply} total={fc.reply} delay={0.04} />
-              <FocusSection attn="due" leads={d.focus.due} total={fc.due} delay={0.07} />
-              <FocusSection attn="cold" leads={d.focus.cold} total={fc.cold} delay={0.1} />
+              {todo === 0 && (
+                <Reveal className="mt-5" delay={0.04}>
+                  <p className="card flex items-center gap-3 p-4 text-[13.5px] text-ink-2">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                      <Check size={18} strokeWidth={3} aria-hidden />
+                    </span>
+                    <span>
+                      <strong className="block text-[15px] font-semibold text-ink">Nobody is waiting on you</strong>
+                      The ones below can wait until you have a quiet moment.
+                    </span>
+                  </p>
+                </Reveal>
+              )}
+              <LaneSection lane="now" leads={d.lanes.now} total={fc.now} delay={0.04} />
+              <LaneSection lane="today" leads={d.lanes.today} total={fc.today} delay={0.07} />
+              {/* No rush, so it stays closed while somebody is waiting. */}
+              {todo > 0 && fc.free > 0 ? (
+                <Fold className="lane-free mt-6" title={`${LANE_META.free.title} (${fc.free})`} hint={LANE_META.free.when} icon={<span className="icon-grad lane-free">{LANE_ICON.free}</span>}>
+                  <span id="free" className="block scroll-mt-24" aria-hidden />
+                  <LeadList leads={presentAll(d.lanes.free)} actions />
+                  {fc.free > d.lanes.free.length && (
+                    <Link href="/leads?view=focus&lane=free" className="btn mt-3 w-full justify-center">
+                      All {fc.free} <ArrowRight size={14} aria-hidden />
+                    </Link>
+                  )}
+                </Fold>
+              ) : (
+                <LaneSection lane="free" leads={d.lanes.free} total={fc.free} delay={0.1} />
+              )}
             </>
           )}
 
-          {states && <OutreachCheck states={states} />}
-
-          {/* What was kept out of the way, so nothing feels hidden. */}
-          <Reveal as="section" className="mt-7" delay={0.1}>
-            <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
-              <span className="icon-grad attn-brand">
-                <Filter size={15} aria-hidden />
-              </span>
-              <p className="flex-1 text-[13px] leading-relaxed text-ink-2">
-                <strong className="font-semibold text-ink">Kept out of your way:</strong> {plural(fc.screened, 'reply', 'replies')} in the last 30 days that were only a hi, thanks, an auto-reply or a no
-                {' · '}
-                {plural(fc.waitingOnThem, 'open lead', 'open leads')} you already answered (waiting on them)
-                {fc.parked > 0 ? ` · ${fc.parked} parked until a later reminder` : ''}. Hot leads come back here after {COLD_DAYS} quiet days.
-              </p>
-              <Link href="/inbox?view=screened" className="btn shrink-0 justify-center">
-                Review screened
-              </Link>
+          {/* The machinery and what was screened out: one tap away, never in the way. */}
+          <Fold
+            className="mt-7"
+            title="Behind the scenes"
+            hint={toCheck > 0 ? <span className="font-medium text-warn">{plural(toCheck, 'thing', 'things')} to check when you have time</span> : 'Everything is running'}
+            icon={<Activity size={18} className={`shrink-0 ${toCheck > 0 ? 'text-warn' : 'text-ink-3'}`} aria-hidden />}
+          >
+            <div className="space-y-3">
+              {d.openAlerts > 0 && (
+                <Link href="/alerts" className="card flex items-center gap-3 px-4 py-3 text-[13.5px] text-ink">
+                  <Bell size={17} className="shrink-0 text-warn" aria-hidden />
+                  <span className="flex-1">{plural(d.openAlerts, 'system alert', 'system alerts')}: failed runs, sync errors or limits</span>
+                  <ArrowRight size={16} aria-hidden />
+                </Link>
+              )}
+              <OutreachCheck issues={issues} />
+              <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+                <p className="flex-1 text-[13px] leading-relaxed text-ink-2">
+                  <strong className="font-semibold text-ink">Kept out of your way:</strong> {plural(fc.screened, 'reply', 'replies')} in the last 30 days that were only a hi, thanks, an auto-reply or a no
+                  {' · '}
+                  {plural(fc.waitingOnThem, 'open lead', 'open leads')} you already answered (waiting on them)
+                  {fc.parked > 0 ? ` · ${fc.parked} parked until a later reminder` : ''}. Good leads come back in When free after {COLD_DAYS} quiet days.
+                </p>
+                <Link href="/inbox?view=screened" className="btn shrink-0 justify-center">
+                  Review screened
+                </Link>
+              </div>
             </div>
-          </Reveal>
+          </Fold>
         </>
       ) : (
         <>

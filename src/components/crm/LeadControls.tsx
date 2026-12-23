@@ -1,10 +1,10 @@
 'use client';
 
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Loader2, Mail, MessageCircle, Phone, Star, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Mail, MessageCircle, Phone, Star, Trash2 } from 'lucide-react';
 import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
 import { addNote, deleteActivity, logCall, setDeal, setReminder, setStage, toggleStar, type ActionResult } from '@/app/actions/crm';
-import { CALL_OUTCOMES, REMINDER_PICKS, STAGES, STAGE_META, type CallOutcome, type ReminderPick, type Stage } from '@/lib/crm/stages';
+import { CALL_OUTCOMES, isStage, REMINDER_PICKS, STAGES, STAGE_META, type CallOutcome, type ReminderPick, type Stage } from '@/lib/crm/stages';
 import type { ContactLinks } from '@/lib/crm/contact';
 
 const CALL_EVENT = 'crm:call-started';
@@ -134,6 +134,44 @@ export function StagePicker({ leadId, stage }: { leadId: number; stage: Stage | 
         <ErrorText error={error} />
       </div>
     </div>
+  );
+}
+
+/** The stage as a chip you can tap to change, without opening the lead (the phone's own picker opens). */
+export function StageMenu({ leadId, stage, name }: { leadId: number; stage: Stage | null; name: string }) {
+  const [optimistic, setOptimistic] = useOptimistic(stage);
+  const { pending, error, run } = useAction();
+  const m = optimistic ? STAGE_META[optimistic] : null;
+  return (
+    <span className="pointer-events-auto inline-flex flex-wrap items-center gap-1.5">
+      <span className={`relative inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-2.5 pr-2 text-[12.5px] font-semibold ring-1 ring-inset ${m?.chip ?? 'bg-slate-100 text-ink-2 ring-slate-200'}`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${m?.dot ?? 'bg-slate-400'}`} aria-hidden />
+        {m?.short ?? 'Set status'}
+        {pending ? <Loader2 size={13} className="animate-spin" aria-label="Saving" /> : <ChevronDown size={13} aria-hidden />}
+        <select
+          value={optimistic ?? ''}
+          disabled={pending}
+          aria-label={`Status of ${name}`}
+          className="absolute inset-0 w-full cursor-pointer appearance-none text-[16px] opacity-0"
+          onChange={(e) => {
+            const s = e.target.value;
+            if (!isStage(s)) return;
+            run(() => {
+              setOptimistic(s);
+              return setStage(leadId, s);
+            });
+          }}
+        >
+          {!optimistic && <option value="">Set status</option>}
+          {STAGES.map((s) => (
+            <option key={s} value={s}>
+              {STAGE_META[s].label}
+            </option>
+          ))}
+        </select>
+      </span>
+      <ErrorText error={error} />
+    </span>
   );
 }
 

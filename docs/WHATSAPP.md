@@ -8,7 +8,7 @@ from the inbox, exactly the way replies already work for email (see [SECURITY.md
 ## What was inspected before anything changed (29–30 Sep 2026)
 
 - **WAHA**: version `2026.9.1`, engine `NOWEB`, tier `CORE`. Three sessions, all `WORKING`:
-  `default` (+91 70118 52449), `outreach2` (+91 82875 33237), `dubai_car_recovery` (+91 84485 54536).
+  `default` (7011…), `outreach2` (8287…), `dubai_car_recovery` (8448…).
 - **Inbound webhooks**: only the `default` session has one registered
   (`…/webhook/waha-incoming-test`, which is a different path from the production
   `…/webhook/waha-incoming` the "WAHA - Incoming Message Webhook" workflow actually listens on).
@@ -160,6 +160,18 @@ choice; the campaign's n8n workflow does not read it yet. Wiring a workflow's `B
 step to use a dashboard-selected template instead of the sheet's own `Draft Message` column is a
 further, separate change to that workflow — ask for it once you have templates you want to switch
 a live campaign to.
+
+## Changing a live campaign
+
+WhatsApp → Campaigns shows the two India campaigns with a switch, their messages, and how many go out a day. These are the
+values the n8n sending workflows read before every run (tab "WA Settings"), so a change works from the next message on.
+
+- What can be changed, and the rule for each value: `src/lib/whatsapp/campaign-rules.ts`. Nothing else in the tab can be written.
+- Reading goes through the Data Bridge (`wa_settings`). Writing goes through a separate n8n webhook, "Outreach Dashboard —
+  Campaign Settings", with the same key and the same list and rules. Change a rule in both places.
+- "Saved" only shows after the tab was read again and holds the new value (`src/lib/whatsapp/live-settings.ts`).
+- Every change is in `audit_log` (`change_live_campaign`).
+- The other WhatsApp campaigns take their messages from their own sheet, one per lead, so they are changed there.
 
 ## New campaigns
 

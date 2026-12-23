@@ -4,7 +4,7 @@ import { env } from '../env';
 import { Params } from '../metrics/filters';
 import { registry } from '../registry';
 import { addDays, localDate } from '../time';
-import { attentionOrderSql, attentionSql, endOfTodaySqlLiteral, isAttention, LAST_TOUCH_SQL, type Attention } from './attention';
+import { attentionSql, endOfTodaySqlLiteral, isAttention, isLane, laneOrderSql, laneSql, LAST_TOUCH_SQL, MAY_NEED_YOU_SQL, type Attention, type Lane } from './attention';
 import { contactLinks, type ContactLinks } from './contact';
 import { URGENCY_SQL } from '../inbound/sql';
 import { OPEN_STAGES, STAGE_SQL, type Stage, isStage } from './stages';
@@ -47,18 +47,21 @@ export interface LeadCard {
   replyIntent: string | null;
   /** The in-app conversation their latest reply is in (email thread or WhatsApp chat). */
   replyHref: string | null;
-  /** Why this lead needs you now (null: it does not). See src/lib/crm/attention.ts. */
+  /** Why this lead needs you (null: it does not). See src/lib/crm/attention.ts. */
   attention: Attention | null;
+  /** How soon: the list on Today it belongs in (null: it does not need you). */
+  lane: Lane | null;
   needsReplyAt: Date | null;
   /** Last touch from either side (their reply or anything you did). */
   lastTouchAt: Date | null;
   links: ContactLinks;
 }
 
-type CardRow = Omit<LeadCard, 'links' | 'replyText' | 'attention' | 'replyHref'> & {
+type CardRow = Omit<LeadCard, 'links' | 'replyText' | 'attention' | 'lane' | 'replyHref'> & {
   phoneNorm: string | null;
   replyText: string | null;
   attention: string | null;
+  lane: string | null;
   replyThread: string | null;
   replySession: string | null;
   replyChat: string | null;
@@ -72,7 +75,7 @@ const cardCols = () => `l.id, l.name, l.email_norm as email, l.phone, l.phone_no
   l.last_call_outcome as "lastCallOutcome", l.call_count as "callCount", l.deal_value::float8 as "dealValue", l.deal_currency as "dealCurrency",
   r.ch as "replyChannel", r.body as "replyText", r.thread as "replyThread", r.session as "replySession", r.chat as "replyChat",
   l.reply_intent as "replyIntent",
-  ${attentionSql()} as attention, ${URGENCY_SQL} as urgency, l.needs_reply_at as "needsReplyAt",
+  ${attentionSql()} as attention, ${laneSql()} as lane, ${URGENCY_SQL} as urgency, l.needs_reply_at as "needsReplyAt",
   (select min(i.starts_at) from inbound_messages i where i.lead_id = l.id and i.kind = 'booking' and i.status = 'accepted' and i.starts_at > now() - interval '2 hours') as "bookedAt",
   nullif(greatest(l.last_reply_at, ${LAST_TOUCH_SQL}), '-infinity'::timestamptz) as "lastTouchAt"`;
 
@@ -115,6 +118,7 @@ export function toCard(r: CardRow): LeadCard {
     replyHref: replyHrefOf(r),
     stage: isStage(r.stage) ? r.stage : null,
     attention: isAttention(r.attention) ? r.attention : null,
+    lane: isLane(r.lane) ? r.lane : null,
     replyText: r.replyText ? replySnippet(r.replyText) : null,
     links: contactLinks({ phone: r.phone, phoneNorm, waChatId: r.waChatId, email: r.email, dialCode: dialCodeFor(r.sourceKey) }),
   };
@@ -140,6 +144,8 @@ export type PipelineView = 'focus' | 'open' | 'all' | 'contacts' | Stage;
 
 export interface PipelineQuery {
   view: PipelineView;
+  /** Only this list of the 'focus' view. */
+  lane?: Lane | null;
   campaign?: string | null;
   channel?: Channel | null;
   search?: string | null;
@@ -161,7 +167,7 @@ function endOfTodaySql(p: Params): string {
 function whereFor(opts: PipelineQuery, p: Params, withView = true): string[] {
   const where: string[] = [];
   if (withView) {
-    if (opts.view === 'focus') where.push(`${attentionSql()} is not null`);
+    if (opts.view === 'focus') where.push(MAY_NEED_YOU_SQL, opts.lane ? `${laneSql()} = ${p.add(opts.lane)}` : `${attentionSql()} is not null`);
     else if (opts.view === 'open') where.push(`${STAGE_SQL} = any(${p.add(OPEN_STAGES)})`);
     else if (opts.view === 'all') where.push(`${STAGE_SQL} is not null`);
     else if (opts.view === 'contacts') where.push('(l.present_in_source or l.sends_accepted > 0)');
@@ -206,7 +212,7 @@ export async function listPipeline(opts: PipelineQuery): Promise<{ rows: LeadCar
     : opts.followup
       ? 'l.next_followup_at asc'
       : opts.view === 'focus'
-        ? attentionOrderSql()
+        ? laneOrderSql()
         : opts.view === 'contacts'
         ? 'coalesce(l.last_reply_at, l.last_contacted_at, l.updated_at) desc nulls last, l.id desc'
         : 'l.starred desc, greatest(l.last_reply_at, l.last_activity_at, l.stage_changed_at) desc nulls last, l.id desc';
@@ -240,10 +246,7 @@ export async function stageCounts(opts: Omit<PipelineQuery, 'view'>): Promise<Re
   return out;
 }
 
-export interface FocusCounts {
-  reply: number;
-  due: number;
-  cold: number;
+export interface FocusCounts extends Record<Lane, number> {
   total: number;
   /** Open leads you already answered: the ball is in their court. */
   waitingOnThem: number;
@@ -253,29 +256,29 @@ export interface FocusCounts {
   screened: number;
 }
 
-/** How many leads need you now, by reason, plus what was filtered out. */
+/** How many leads are in each list on Today, plus what was filtered out. */
 export async function focusCounts(): Promise<FocusCounts> {
-  const a = attentionSql();
   const row = await one<Omit<FocusCounts, 'total'>>(
-    `select count(*) filter (where a = 'reply')::int as reply,
-            count(*) filter (where a = 'due')::int as due,
-            count(*) filter (where a = 'cold')::int as cold,
-            count(*) filter (where a is null and st = any($1) and not dup and l_rem is null)::int as "waitingOnThem",
-            count(*) filter (where a is null and l_rem >= ${endOfTodaySqlLiteral()} and not dup)::int as parked,
+    `select count(*) filter (where lane = 'now')::int as now,
+            count(*) filter (where lane = 'today')::int as today,
+            count(*) filter (where lane = 'free')::int as free,
+            count(*) filter (where lane is null and st = any($1) and not dup and l_rem is null)::int as "waitingOnThem",
+            count(*) filter (where lane is null and l_rem >= ${endOfTodaySqlLiteral()} and not dup)::int as parked,
             count(*) filter (where not dup and recent and (st is null or (l_stage is null and st = 'lost')))::int as screened
-       from (select ${a} as a, ${STAGE_SQL} as st, l.stage as l_stage, l.manual_followup_at as l_rem,
+       from (select ${laneSql()} as lane, ${STAGE_SQL} as st, l.stage as l_stage, l.manual_followup_at as l_rem,
                     (l.is_duplicate and l.stage is null) as dup, (l.last_reply_at > now() - interval '30 days') as recent
                from leads l
-              where l.last_reply_at is not null or l.manual_followup_at is not null or l.stage is not null) x`,
+              where ${MAY_NEED_YOU_SQL}) x`,
     [OPEN_STAGES],
   );
-  const r = row ?? { reply: 0, due: 0, cold: 0, waitingOnThem: 0, parked: 0, screened: 0 };
-  return { ...r, total: r.reply + r.due + r.cold };
+  const r = row ?? { now: 0, today: 0, free: 0, waitingOnThem: 0, parked: 0, screened: 0 };
+  return { ...r, total: r.now + r.today + r.free };
 }
 
 export interface TodayData {
   today: string;
-  focus: Record<Attention, LeadCard[]>;
+  /** The first leads of each list. */
+  lanes: Record<Lane, LeadCard[]>;
   focusCounts: FocusCounts;
   counts: Record<Stage, number>;
   callsToday: number;
@@ -287,9 +290,14 @@ export interface TodayData {
   openAlerts: number;
 }
 
+/** Cards shown per list on Today; the rest is behind "All". */
+const PER_LANE: Record<Lane, number> = { now: 30, today: 30, free: 8 };
+
 export async function todayData(): Promise<TodayData> {
-  const [focus, fc, counts, misc, queue] = await Promise.all([
-    listPipeline({ view: 'focus', limit: 90 }),
+  const [now, today, free, fc, counts, misc, queue] = await Promise.all([
+    listPipeline({ view: 'focus', lane: 'now', limit: PER_LANE.now }),
+    listPipeline({ view: 'focus', lane: 'today', limit: PER_LANE.today }),
+    listPipeline({ view: 'focus', lane: 'free', limit: PER_LANE.free }),
     focusCounts(),
     stageCounts({}),
     one<{ calls: number; done: number; won: number; won_value: number | null; currency: string | null; last_sync: Date | null; alerts: number }>(
@@ -310,11 +318,9 @@ export async function todayData(): Promise<TodayData> {
     ),
     callQueueIds(),
   ]);
-  const grouped: Record<Attention, LeadCard[]> = { reply: [], due: [], cold: [] };
-  for (const r of focus.rows) if (r.attention) grouped[r.attention].push(r);
   return {
     today: localDate(),
-    focus: grouped,
+    lanes: { now: now.rows, today: today.rows, free: free.rows },
     focusCounts: fc,
     counts,
     callsToday: misc?.calls ?? 0,
@@ -327,7 +333,7 @@ export async function todayData(): Promise<TodayData> {
 }
 
 /**
- * Who to call next, in order: reminders that are due, then fresh replies (newest first), then
+ * Who to call next, in order: the Now list, reminders that are due, then fresh replies (newest first), then
  * interested / in-progress leads not called in the last 3 days. Leads with no usable number, a
  * wrong-number call, or a call in the last 2 hours (unless a reminder is due) are skipped.
  */
@@ -340,8 +346,9 @@ export async function callQueueIds(): Promise<number[]> {
         and coalesce(l.last_call_outcome, '') <> 'wrong_number'
         and ((l.manual_followup_at <= now() and (l.last_call_at is null or l.last_call_at < l.manual_followup_at))
              or l.last_call_at is null or l.last_call_at < now() - interval '2 hours')
-        and (l.manual_followup_at is null or l.manual_followup_at <= now())
+        and (l.manual_followup_at is null or l.manual_followup_at <= now() or ${laneSql()} = 'now')
       order by
+        (coalesce(${laneSql()}, '') = 'now') desc,
         (l.manual_followup_at is not null) desc,
         l.manual_followup_at asc nulls last,
         (${attentionSql()} = 'reply') desc,

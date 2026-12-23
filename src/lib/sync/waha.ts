@@ -7,12 +7,12 @@ import { fetchJson } from './http';
 import { finishRun, markSource, startRun } from './runs';
 import { phoneFromJid, recordWaMessage, rememberContact } from './wa-store';
 
-interface WahaSession {
+export interface WahaSession {
   name: string;
   status: string;
   me?: { id?: string; pushName?: string } | null;
 }
-interface WahaMessage {
+export interface WahaMessage {
   id: string;
   timestamp: number;
   from?: string;
@@ -21,9 +21,11 @@ interface WahaMessage {
   body?: string | null;
   hasMedia?: boolean;
   ack?: number | null;
+  /** 'api' (sent by an automation) or 'app' (typed on the phone), when WAHA knows. */
+  source?: string | null;
 }
 
-function headers(): Record<string, string> {
+export function headers(): Record<string, string> {
   return { 'X-Api-Key': env.wahaApiKey, accept: 'application/json' };
 }
 

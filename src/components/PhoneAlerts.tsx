@@ -4,7 +4,7 @@
 import { BellRing, Check, Loader2, Share, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, useTransition } from 'react';
-import { deviceKnown, markSeen, removeDevice, saveDevice, sendTestAlert, updatePushSettings } from '@/app/actions/push';
+import { deviceKnown, markSeen, removeDevice, saveDevice, saveMyNumber, sendTestAlert, sendWhatsAppTest, updatePushSettings } from '@/app/actions/push';
 import type { PushSettings } from '@/lib/push/settings';
 
 type State = 'checking' | 'on' | 'off' | 'blocked' | 'open-from-icon' | 'unsupported';
@@ -145,7 +145,60 @@ function Toggle({ on, label, help, onChange }: { on: boolean; label: string; hel
 
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'am' : 'pm'}`;
 
-export function PhoneAlertsPanel({ publicKey, settings, devices }: { publicKey: string; settings: PushSettings; devices: { id: number; device: string; since: string; last: string; problem: boolean }[] }) {
+/** Which number the WhatsApp copies go to (last four digits only), with a way to change and try it. */
+function MyWhatsApp({ ends, isSet }: { ends: string | null; isSet: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
+        <span className="text-ink-2">{isSet ? <>Goes to {ends ? <>your number ending <strong className="text-ink tabular">{ends}</strong></> : 'your number'}</> : 'No number yet. Add yours to get these messages.'}</span>
+        <span className="flex gap-2">
+          {isSet && (
+            <button type="button" className="btn btn-sm" disabled={pending} onClick={() => { setNote(null); start(async () => { const r = await sendWhatsAppTest().catch(() => ({ ok: false as const, error: 'Could not send. Check your connection.' })); setNote(r.ok ? 'Sent. Look at your WhatsApp.' : r.error); }); }}>
+              {pending && !editing ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
+              Send a test
+            </button>
+          )}
+          <button type="button" className="btn btn-sm" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
+            {isSet ? 'Change' : 'Add number'}
+          </button>
+        </span>
+      </div>
+      {editing && (
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setNote(null);
+            start(async () => {
+              const r = await saveMyNumber(value).catch(() => ({ ok: false as const, error: 'Could not save. Check your connection.' }));
+              if (r.ok) {
+                setEditing(false);
+                setValue('');
+              }
+              setNote(r.ok ? 'Saved.' : r.error);
+            });
+          }}
+        >
+          <input className="field min-w-0 flex-1" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" aria-label="Your WhatsApp number" value={value} onChange={(e) => setValue(e.target.value)} />
+          <button type="submit" className="btn btn-primary" disabled={pending || !value.trim()}>
+            Save
+          </button>
+        </form>
+      )}
+      {note && (
+        <p role="status" className="mt-2 text-[13px] text-ink-2">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function PhoneAlertsPanel({ publicKey, settings, myNumberEnds, myNumberSet, devices }: { publicKey: string; settings: PushSettings; myNumberEnds: string | null; myNumberSet: boolean; devices: { id: number; device: string; since: string; last: string; problem: boolean }[] }) {
   const [state, check] = useDevice();
   const [s, setS] = useState(settings);
   const [note, setNote] = useState<string | null>(null);
@@ -228,8 +281,11 @@ export function PhoneAlertsPanel({ publicKey, settings, devices }: { publicKey: 
       </section>
 
       <section className="card divide-y divide-line px-5 py-2">
-        <Toggle on={s.now} label="New leads and booked calls" help="Website forms, anyone asking for a call, and 15 minutes before a booked call" onChange={(v) => save({ now: v })} />
+        <Toggle on={s.now} label="A lead lands in Now" help="Someone wrote, filled in a form or asked for a call. Also booked calls, and 15 minutes before one." onChange={(v) => save({ now: v })} />
         <Toggle on={s.repeat} label="Second buzz after 15 minutes" help="Once, only if you have not opened the lead" onChange={(v) => save({ repeat: v })} />
+        <Toggle on={s.morning} label="Morning message at 8:30" help="Who needs you today, in one message" onChange={(v) => save({ morning: v })} />
+        <Toggle on={s.whatsapp} label="Hot leads on WhatsApp too" help="The same leads as a message to your own WhatsApp" onChange={(v) => save({ whatsapp: v })} />
+        {s.whatsapp && <MyWhatsApp ends={myNumberEnds} isSet={myNumberSet} />}
         <Toggle on={s.quiet} label="Quiet at night" help={`${hourLabel(s.quietStart)} to ${hourLabel(s.quietEnd)}. Night leads arrive together in the morning. A booked call still buzzes.`} onChange={(v) => save({ quiet: v })} />
         {s.quiet && (
           <div className="flex flex-wrap items-center gap-3 py-3 text-[13.5px] text-ink-2">
@@ -268,7 +324,7 @@ export function PhoneAlertsPanel({ publicKey, settings, devices }: { publicKey: 
         </section>
       )}
       <p className="px-1 text-[12.5px] text-ink-3">
-        Price questions, radar posts and reminders never buzz. They are the number on the app icon and wait for you on <Link href="/" className="link">Today</Link>.
+        Leads in Today and When free never buzz. They wait for you on <Link href="/" className="link">Today</Link>.
       </p>
     </div>
   );

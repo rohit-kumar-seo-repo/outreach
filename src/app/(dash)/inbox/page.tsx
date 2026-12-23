@@ -21,6 +21,7 @@ import {
   Sparkles,
   UserRound,
   Workflow,
+  X,
 } from 'lucide-react';
 import { assignThread, setSentiment, unassignThread } from '@/app/actions/data';
 import { loadMessageBody, markHandled, setThreadRead, snoozeThread, unsnoozeThread } from '@/app/actions/inbox';
@@ -88,6 +89,8 @@ const VIEW_META: Record<InboxView, { label: string; icon: typeof InboxIcon; coun
 };
 const MAIN_VIEWS: InboxView[] = ['needs_you', 'screened', 'snoozed', 'sent'];
 const MORE_VIEWS: InboxView[] = ['inbox', 'bounces', 'spam', 'unmatched', 'internal', 'all'];
+// Behind the filter button on a phone.
+const RARE_VIEWS: InboxView[] = ['snoozed', 'sent', ...MORE_VIEWS];
 
 const TYPE_LABEL: Record<MessageType, string> = {
   lead_reply: 'Replies from leads',
@@ -409,17 +412,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 );
               })}
             </div>
-            <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4">
-              {(['snoozed', 'sent', ...MORE_VIEWS] as InboxView[]).map((v) => {
-                const n = VIEW_META[v].count?.(counts) ?? 0;
-                return (
-                  <Link key={v} href={href({ domain: sp.domain, mailbox: sp.mailbox }, { view: v })} aria-current={v === view ? 'page' : undefined} className="chip !min-h-8 !py-1 !text-[12px]">
-                    {VIEW_META[v].label}
-                    {VIEW_META[v].count && n > 0 ? <span className="tabular opacity-70">{n}</span> : null}
-                  </Link>
-                );
-              })}
-            </div>
+            {RARE_VIEWS.includes(view) && (
+              <Link href={href({ domain: sp.domain, mailbox: sp.mailbox }, {})} className="chip mt-2" aria-current="page">
+                {VIEW_META[view].label} <X size={13} aria-label="Close this view" />
+              </Link>
+            )}
           </div>
           <form method="get" className="flex items-center gap-2" role="search">
             {Object.entries(sp)
@@ -437,9 +434,21 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 <SlidersHorizontal size={16} aria-hidden />
                 {activeFilters.filter(([k]) => k !== 'q').length > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand" aria-hidden />}
               </summary>
-              <div className="absolute right-0 z-30 mt-1 w-72 space-y-2.5 rounded-2xl border border-line bg-white p-4 text-[12.5px] shadow-[var(--shadow-pop)]">
+              <div className="absolute right-0 z-30 mt-1 max-h-[62dvh] w-72 space-y-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-4 text-[12.5px] shadow-[var(--shadow-pop)]">
                 <div className="lg:hidden">
-                  <div className="mb-1 font-medium text-ink-2">Mailbox</div>
+                  <div className="mb-1.5 font-medium text-ink-2">Show</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RARE_VIEWS.map((v) => {
+                      const n = VIEW_META[v].count?.(counts) ?? 0;
+                      return (
+                        <Link key={v} href={href({ domain: sp.domain, mailbox: sp.mailbox }, { view: v })} aria-current={v === view ? 'page' : undefined} className="chip !min-h-8 !py-1 !text-[12px]">
+                          {VIEW_META[v].label}
+                          {VIEW_META[v].count && n > 0 ? <span className="tabular opacity-70">{n}</span> : null}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                  <div className="mb-1 mt-3 font-medium text-ink-2">Mailbox</div>
                   <ScopePicker mailboxes={mailboxOptions} compact />
                 </div>
                 <label className="block font-medium text-ink-2">
@@ -494,7 +503,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               </div>
             </details>
           </form>
-          <p className="text-[12px] leading-snug text-ink-3">{VIEW_META[view].help}</p>
+          {view !== 'needs_you' && <p className="text-[12px] leading-snug text-ink-3">{VIEW_META[view].help}</p>}
           {(activeFilters.length > 0 || scope.domain || scope.mailbox) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
               {(scope.domain || scope.mailbox) && (

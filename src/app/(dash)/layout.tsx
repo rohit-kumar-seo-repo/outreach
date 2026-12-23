@@ -4,7 +4,7 @@ import { BottomNav, Sidebar } from '@/components/Sidebar';
 import { PageTransition } from '@/components/motion';
 import { IconBadge } from '@/components/PhoneAlerts';
 import { requireSession } from '@/lib/auth/session';
-import { attentionSql } from '@/lib/crm/attention';
+import { todoCountSql } from '@/lib/crm/attention';
 import { one } from '@/lib/db';
 import { env } from '@/lib/env';
 import { needsReplyCount } from '@/lib/metrics/inbox';
@@ -15,22 +15,25 @@ export const dynamic = 'force-dynamic';
 export default async function DashLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const [counts, needsReply, waNeedsReply] = await Promise.all([
-    one<{ needsYou: number; errors: number; alerts: number }>(
+    one<{ needsYou: number; errors: number; alerts: number; critical: number }>(
       `select
-         (select count(*)::int from leads l where (l.last_reply_at is not null or l.manual_followup_at is not null) and ${attentionSql()} in ('reply', 'due')) as "needsYou",
+         (${todoCountSql()}) as "needsYou",
          (select count(*)::int from integration_errors where resolved_at is null and severity = 'error') as errors,
-         (select count(*)::int from alerts where resolved_at is null and acknowledged_at is null) as alerts`,
+         (select count(*)::int from alerts where resolved_at is null and acknowledged_at is null) as alerts,
+         (select count(*)::int from alerts where resolved_at is null and acknowledged_at is null and severity = 'critical') as critical`,
     ),
     needsReplyCount(),
     waNeedsReplyCount(),
   ]);
   const attention = {
-    // Today carries the one number that matters: people waiting on you plus reminders due.
+    // Today carries the one number that matters: the people in Now and Today (not When free).
     '/': counts?.needsYou ?? 0,
     '/alerts': counts?.alerts ?? 0,
+    // The red dot on the menu: only for something that really stopped working.
+    broken: (counts?.errors ?? 0) + (counts?.critical ?? 0),
     '/inbox': needsReply,
     '/integrations': counts?.errors ?? 0,
-    '/whatsapp': waNeedsReply,
+    '/whatsapp/inbox': waNeedsReply,
   };
   return (
     <div className="lg:flex lg:h-screen lg:overflow-hidden">

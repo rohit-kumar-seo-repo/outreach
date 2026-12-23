@@ -29,19 +29,25 @@ export function Avatar({ name, stage, size = 40 }: { name: string | null; stage:
   );
 }
 
-/** Why a lead needs you: "Waiting 2 h" (they replied) or "Quiet 6 days" (a hot lead went silent). */
-export function AttentionBadge({ attention, label }: { attention: 'reply' | 'due' | 'cold' | null; label: string | null }) {
+const WAITING_CHIP = {
+  now: 'bg-rose-50 text-rose-700 ring-rose-200',
+  today: 'bg-amber-50 text-amber-800 ring-amber-200',
+  free: 'bg-blue-50 text-blue-700 ring-blue-200',
+} as const;
+
+/** Why a lead needs you: "Waiting 2 h" (they replied) or "Quiet 6 days" (a hot lead went silent), in the colour of its list on Today. */
+export function AttentionBadge({ attention, lane, label }: { attention: 'reply' | 'due' | 'cold' | null; lane: 'now' | 'today' | 'free' | null; label: string | null }) {
   if (!label || !attention || attention === 'due') return null;
   if (attention === 'reply') {
     return (
-      <span className="attn-reply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-50 to-pink-50 px-2 py-0.5 text-[11.5px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/80">
+      <span className={`lane-${lane ?? 'today'} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ring-1 ring-inset ${WAITING_CHIP[lane ?? 'today']}`}>
         <span className="pulse-dot !h-1.5 !w-1.5" aria-hidden />
         {label}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-sky-50 to-indigo-50 px-2 py-0.5 text-[11.5px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[11.5px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-200">
       <Snowflake size={12} aria-hidden />
       {label}
     </span>

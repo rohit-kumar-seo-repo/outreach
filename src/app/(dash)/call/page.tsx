@@ -38,7 +38,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
             </span>
             Call mode
           </h1>
-          <p className="text-[13px] text-ink-3">{queue.length > 0 ? `${queue.length} to call · due reminders first, then new replies` : 'Queue is empty'}</p>
+          <p className="text-[13px] text-ink-3">{queue.length > 0 ? `${queue.length} to call · most urgent first` : 'Queue is empty'}</p>
         </div>
         <Link href="/" className="icon-btn" aria-label="Exit call mode">
           <X size={20} aria-hidden />
@@ -65,7 +65,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
         </div>
       ) : (
         <>
-          <article className={`card overflow-hidden ${lead.attention ? `ring-grad attn-${lead.attention}` : ''}`}>
+          <article className={`card overflow-hidden ${lead.lane ? `ring-grad lane-${lead.lane}` : ''}`}>
             <div className={`stage-wash tint-${lead.stage ?? 'none'} p-5`}>
               <div className="flex items-start gap-3.5">
                 <Avatar name={lead.name} stage={lead.stage} size={60} />
@@ -76,7 +76,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
                   <p className="mt-0.5 text-[13.5px] text-ink-3">{[lead.category, lead.city].filter(Boolean).join(' · ') || lead.campaignName}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <StageBadge stage={lead.stage} />
-                    <AttentionBadge attention={lead.attention} label={lead.attentionLabel} />
+                    <AttentionBadge attention={lead.attention} lane={lead.lane} label={lead.attentionLabel} />
                     {lead.replyIntent !== 'other' && <IntentBadge intent={lead.replyIntent} />}
                     <ReminderBadge label={lead.reminderLabel} tone={lead.reminderTone} />
                   </div>

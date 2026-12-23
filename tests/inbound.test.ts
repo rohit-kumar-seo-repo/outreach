@@ -56,10 +56,10 @@ describe('inbound rows', () => {
     expect(send('sam@latest.co.uk')?.needsYou).toBe(true);
   });
 
-  it('radar: hot posts ask for you, warm and old ones do not', () => {
+  it('radar: open posts wait for you (warm ones under When free), answered and old ones do not', () => {
     const p = { ID: 'r1', 'Found At (IST)': '2026-12-22 09:00', Link: 'https://forum.example/1', Title: 'Suspended', Source: 'Forum' };
     expect(mapInbound('intent_radar', { ...p, Priority: 'HOT' }, { now })?.needsYou).toBe(true);
-    expect(mapInbound('intent_radar', { ...p, Priority: 'WARM' }, { now })?.needsYou).toBe(false);
+    expect(mapInbound('intent_radar', { ...p, Priority: 'WARM' }, { now })).toMatchObject({ needsYou: true, status: 'warm' });
     expect(mapInbound('intent_radar', { ...p, Priority: 'HOT', Outcome: 'Auto-posted' }, { now })?.needsYou).toBe(false);
     expect(mapInbound('intent_radar', { ...p, Priority: 'HOT', 'Found At (IST)': '2026-12-01 09:00' }, { now })).toBeNull();
     expect(mapInbound('intent_radar', { ...p, Priority: 'HOT', Link: 'javascript:alert(1)' }, { now })).toBeNull();

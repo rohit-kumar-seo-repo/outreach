@@ -6,6 +6,7 @@ import { PipelineBoard } from '@/components/crm/PipelineBoard';
 import { EmptyState, fmt } from '@/components/ui';
 import { campaignOptions } from '@/lib/metrics/campaigns';
 import { presentAll } from '@/lib/crm/present';
+import { isLane, LANE_META, LANES } from '@/lib/crm/attention';
 import { isChannel, listPipeline, stageCounts, type PipelineQuery, type PipelineView } from '@/lib/crm/queries';
 import { OPEN_STAGES, STAGES, STAGE_META, isStage, type Stage } from '@/lib/crm/stages';
 import { LEAD_STATUS } from '@/components/status';
@@ -31,6 +32,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const followup = sp.followup === 'due' || sp.followup === 'today' || sp.followup === 'overdue' ? sp.followup : null;
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
   const channel = isChannel(sp.channel) ? sp.channel : null;
+  const lane = view === 'focus' && isLane(sp.lane) ? sp.lane : null;
   const base: Omit<PipelineQuery, 'view'> = {
     campaign: sp.campaign || null,
     channel,
@@ -49,15 +51,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     campaignOptions(),
     board
       ? Promise.all(boardStages.map((s) => listPipeline({ ...base, view: s, limit: 40 }).then((r) => [s, r] as const)))
-      : listPipeline({ ...base, view, limit: PAGE, offset: (page - 1) * PAGE }),
+      : listPipeline({ ...base, view, lane, limit: PAGE, offset: (page - 1) * PAGE }),
   ]);
   const openTotal = OPEN_STAGES.reduce((n, s) => n + counts[s], 0);
   const tabs: { key: PipelineView; label: string; n: number; dot?: string }[] = [
-    { key: 'focus', label: 'Needs you', n: counts.focus, dot: 'pulse' },
+    { key: 'focus', label: 'To do', n: counts.focus, dot: 'pulse' },
     { key: 'open', label: 'Open', n: openTotal },
     ...STAGES.map((s) => ({ key: s as PipelineView, label: STAGE_META[s].short, n: counts[s], dot: STAGE_META[s].dot })),
-    { key: 'contacts', label: 'All contacts', n: counts.contacts },
+    { key: 'contacts', label: 'Everyone contacted', n: counts.contacts },
   ];
+  // Only the lists with somebody in them. People who never replied are behind Filter.
+  const shownTabs = tabs.filter((t) => t.key === view || t.key === 'open' || (t.key !== 'contacts' && t.n > 0));
 
   let list = null;
   let total = 0;
@@ -73,7 +77,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-ink">Leads</h1>
           <p className="mt-0.5 text-[13.5px] text-ink-2">
-            {view === 'focus' ? 'Only the leads waiting on you, with a reminder due, or going quiet. Mark them done as you go.' : 'Everyone who responded to outreach, by stage. Tap a lead to call, message or update it.'}
+            {view === 'focus' ? (lane ? `${LANE_META[lane].title}: ${LANE_META[lane].help}` : 'Everyone who needs you, most urgent first. Mark them done as you go.') : view === 'contacts' ? 'Everyone in your lists, also those who never replied.' : 'Everyone who answered. Tap a status to change it, or a lead to open it.'}
           </p>
         </div>
         <a className="btn hidden sm:inline-flex" href={`/api/export/leads${qs(sp, {}).replace('/leads', '')}`}>
@@ -82,14 +86,14 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
 
       <div className="pb-3">
-        <LeadFilters campaigns={campaigns.map((c) => ({ value: c.slug, label: c.name }))} showModeToggle={view !== 'contacts' && view !== 'focus'} />
+        <LeadFilters campaigns={campaigns.map((c) => ({ value: c.slug, label: c.name }))} showModeToggle={view !== 'contacts' && view !== 'focus'} everyone={view === 'contacts'} />
       </div>
 
       <nav className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Stages">
-        {tabs.map((t) => (
-          <Link key={t.key} href={qs(sp, { view: t.key === 'open' ? undefined : t.key, page: undefined, status: undefined, followup: undefined, outcome: undefined })} aria-current={view === t.key ? 'page' : undefined} className="chip">
+        {shownTabs.map((t) => (
+          <Link key={t.key} href={qs(sp, { view: t.key === 'open' ? undefined : t.key, lane: undefined, page: undefined, status: undefined, followup: undefined, outcome: undefined })} aria-current={view === t.key ? 'page' : undefined} className="chip">
             {t.dot === 'pulse' ? (
-              <span className="attn-reply pulse-dot !h-2 !w-2" aria-hidden />
+              <span className="lane-now pulse-dot !h-2 !w-2" aria-hidden />
             ) : (
               t.dot && <span className={`h-2 w-2 rounded-full ${t.dot}`} aria-hidden />
             )}
@@ -98,6 +102,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </Link>
         ))}
       </nav>
+
+      {view === 'focus' && (
+        <nav className="-mt-1 mb-4 flex flex-wrap gap-1.5" aria-label="How soon">
+          {([null, ...LANES] as const).map((k) => (
+            <Link key={k ?? 'all'} href={qs(sp, { lane: k ?? undefined, page: undefined })} aria-current={lane === k ? 'page' : undefined} className="chip">
+              {k && <span className={`lane-${k} h-2 w-2 rounded-full bg-gradient-to-br from-[var(--a1)] to-[var(--a2)]`} aria-hidden />}
+              {k ? LANE_META[k].title : 'All three'}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {legacy && (
         <p className="mb-3 text-[12.5px] text-ink-3">
@@ -118,7 +133,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         />
       ) : list && list.length > 0 ? (
         <>
-          <LeadList leads={list} showStage={!isStage(view)} actions={view === 'focus'} />
+          <LeadList leads={list} actions={view === 'focus'} statusMenu={view !== 'focus' && view !== 'contacts'} />
           {total > PAGE && (
             <div className="mt-5 flex items-center justify-between text-[13px] text-ink-2">
               {page > 1 ? (
@@ -145,9 +160,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <div className="card">
           <EmptyState title={sp.q ? `Nothing matches “${sp.q}”` : view === 'focus' ? 'Nothing needs you right now' : view === 'new' ? 'No new replies' : 'No leads here yet'}>
             {view === 'focus' && !sp.q
-              ? 'Nobody is waiting on you, no reminders are due and no hot lead has gone quiet. The Open tab has your whole pipeline.'
+              ? 'Nobody in this list right now. The Open tab has your whole pipeline.'
               : sp.q
-              ? 'Try a shorter name, part of the phone number, or the “All contacts” tab.'
+              ? view === 'contacts' ? 'Try a shorter name or part of the phone number.' : <Link href={qs(sp, { view: 'contacts', page: undefined })} className="link font-medium">Search everyone, also those who never replied</Link>
               : view === 'contacts'
                 ? 'Leads appear once the spreadsheets sync through the n8n Data Bridge.'
                 : 'Leads land in the pipeline when they reply, or when you log a call or set a stage on them.'}

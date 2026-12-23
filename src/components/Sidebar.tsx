@@ -14,12 +14,14 @@ import {
   Home,
   Inbox,
   LogOut,
+  Megaphone,
   Menu,
   MessageCircle,
   Phone,
   PlugZap,
   Search,
   Settings,
+  Smartphone,
   Users,
   X,
 } from 'lucide-react';
@@ -29,18 +31,20 @@ import { LogoTile } from './Logo';
 /** `also`: other paths that belong to the same menu item (a section with several pages). */
 type Item = { href: string; label: string; icon: typeof Home; also?: string[] };
 
-// The whole job in six places: what to do (Today, Leads, Call, the two inboxes) and what we got (Results).
+// The whole job in seven places: what to do (Today, Leads, Call, the two inboxes), your campaigns, and what we got.
 const WORK: Item[] = [
   { href: '/', label: 'Today', icon: Home },
   { href: '/leads', label: 'Leads', icon: Users },
   { href: '/call', label: 'Call mode', icon: Phone },
   { href: '/inbox', label: 'Email inbox', icon: Inbox },
-  { href: '/whatsapp', label: 'WhatsApp', icon: MessageCircle },
-  { href: '/campaigns', label: 'Results', icon: BarChart3, also: ['/overview', '/sending', '/reports'] },
+  { href: '/whatsapp/inbox', label: 'WhatsApp replies', icon: MessageCircle },
+  { href: '/whatsapp/campaigns', label: 'WhatsApp campaigns', icon: Megaphone },
+  { href: '/campaigns', label: 'Results', icon: BarChart3, also: ['/results', '/overview', '/sending', '/reports'] },
 ];
 // Set-up and plumbing: rarely needed, so folded away.
 const MORE: Item[] = [
   { href: '/notifications', label: 'Phone alerts', icon: BellRing },
+  { href: '/whatsapp/accounts', label: 'WhatsApp numbers', icon: Smartphone },
   { href: '/alerts', label: 'System alerts', icon: Bell },
   { href: '/integrations', label: 'Integrations', icon: PlugZap },
   { href: '/spreadsheets', label: 'Spreadsheets', icon: FileSpreadsheet },
@@ -53,7 +57,7 @@ const TABS: Item[] = [
   { href: '/leads', label: 'Leads', icon: Users },
   { href: '/call', label: 'Call', icon: Phone },
   { href: '/inbox', label: 'Inbox', icon: Inbox },
-  { href: '/whatsapp', label: 'WhatsApp', icon: MessageCircle },
+  { href: '/whatsapp/inbox', label: 'WhatsApp', icon: MessageCircle, also: ['/whatsapp'] },
 ];
 
 function under(path: string, href: string) {
@@ -163,7 +167,7 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
   const nav = (onNavigate?: () => void) => (
     <nav className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4" aria-label="Main">
       <Group items={WORK} path={path} attention={attention} onNavigate={onNavigate} />
-      <Group title="More" items={MORE} path={path} attention={attention} onNavigate={onNavigate} collapsible />
+      <Group title="Set-up" items={MORE} path={path} attention={attention} onNavigate={onNavigate} collapsible />
     </nav>
   );
   const footer = (
@@ -190,7 +194,7 @@ export function Sidebar({ email, attention }: { email: string; attention: Record
           </Link>
           <button type="button" onClick={() => setOpen(true)} className="icon-btn icon-btn-dark relative" aria-label="Open menu" aria-expanded={open}>
             <Menu size={20} aria-hidden />
-            {(attention['/alerts'] ?? 0) + (attention['/integrations'] ?? 0) > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-critical ring-2 ring-[#0b1020]" />}
+            {(attention.broken ?? 0) > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-critical ring-2 ring-[#0b1020]" />}
           </button>
         </div>
       </header>

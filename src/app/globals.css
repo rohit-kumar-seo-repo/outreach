@@ -328,8 +328,10 @@ tr {
   .tint-rose { --g1: #fb7185; --g2: #e11d48; --gs: rgba(244, 63, 94, 0.1); }
   .tint-red { --g1: #f87171; --g2: #b91c1c; --gs: rgba(239, 68, 68, 0.1); }
   .attn-reply { --a1: #6366f1; --a2: #ec4899; }
-  .attn-due { --a1: #f59e0b; --a2: #f97316; }
-  .attn-cold { --a1: #38bdf8; --a2: #818cf8; }
+  /* Today's three lists: Now (red), Today (amber), When free (blue). */
+  .lane-now { --a1: #fb6f84; --a2: #e11d48; }
+  .lane-today { --a1: #fbbf24; --a2: #ea780c; }
+  .lane-free { --a1: #60a5fa; --a2: #3b6fe0; }
   .attn-call { --a1: #34d399; --a2: #0d9488; }
   .attn-brand { --a1: #6366f1; --a2: #a855f7; }
 
@@ -620,7 +622,8 @@ tr {
     border: 1px solid var(--color-line);
     box-shadow: var(--shadow-card);
   }
-  .seg > a {
+  .seg > a,
+  .seg > button {
     flex: 1;
     display: inline-flex;
     align-items: center;
@@ -635,11 +638,13 @@ tr {
     white-space: nowrap;
   }
   @media (hover: hover) {
-    .seg > a:hover {
+    .seg > a:hover,
+    .seg > button:hover {
       background: #f4f5fa;
     }
   }
-  .seg > a[aria-current='page'] {
+  .seg > a[aria-current='page'],
+  .seg > button[aria-pressed='true'] {
     color: #fff;
     background: linear-gradient(135deg, #111827 0%, #312e81 100%);
     box-shadow: 0 8px 18px -10px rgba(49, 46, 129, 0.8);

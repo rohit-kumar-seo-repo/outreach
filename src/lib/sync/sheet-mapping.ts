@@ -180,6 +180,14 @@ function historyFor(src: SourceDef, lead: Omit<LeadRecord, 'history'>, row: Row)
       else if (state === 'failed') out.push(base(0, 'failed', null, 'unknown', { errorMessage: status }));
       break;
     }
+    case 'two_step': {
+      const first = parseSheetTimestamp(row[src.columns.lastSentAt ?? '']);
+      const second = parseSheetTimestamp(row[src.columns.secondSentAt ?? '']);
+      if (state === 'failed' && !second.at) out.push(base(0, 'failed', first.at, first.quality, { errorMessage: status }));
+      else if (first.at) out.push(base(0, 'accepted', first.at, first.quality));
+      if (second.at) out.push(base(1, 'accepted', second.at, second.quality));
+      break;
+    }
   }
   return out;
 }
@@ -200,6 +208,7 @@ export function mapRows(src: SourceDef, rows: Row[]): LeadRecord[] {
   const touches: { base: string; step: number; row: Row }[] = [];
   const byBase = new Map<string, LeadRecord>();
   for (const row of rows) {
+    if (src.skipRows?.some((r) => new RegExp(r.regex, 'i').test(str(row[r.column])))) continue;
     const t = src.touchRows ? touchRowOf(src, row[src.touchRows.column]) : null;
     if (t) {
       touches.push({ ...t, row });

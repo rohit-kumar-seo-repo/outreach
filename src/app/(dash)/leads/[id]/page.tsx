@@ -21,8 +21,9 @@ import {
 import { AttentionBadge, Avatar, IntentBadge, ReminderBadge, StageBadge } from '@/components/crm/LeadBits';
 import { InboundPanel } from '@/components/crm/InboundPanel';
 import { MarkSeen } from '@/components/PhoneAlerts';
+import { Fold } from '@/components/ui';
 import { FocusActions } from '@/components/crm/FocusActions';
-import { ATTENTION_META } from '@/lib/crm/attention';
+import { LANE_META } from '@/lib/crm/attention';
 import { DealEditor, DeleteActivityButton, LeadActionBar, LogCallPanel, NoteComposer, ReminderPicker, StagePicker, StarButton } from '@/components/crm/LeadControls';
 import { present } from '@/lib/crm/present';
 import { one } from '@/lib/db';
@@ -132,6 +133,11 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
+/** The strip under the header: which list on Today this lead is in. */
+const RECENT_ITEMS = 6;
+const LANE_BANNER = { now: 'Answer right away', today: 'On your list for today', free: 'No rush: when you are free' } as const;
+const LANE_WASH = { now: 'bg-rose-50/80', today: 'bg-amber-50/70', free: 'bg-blue-50/70' } as const;
+
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
@@ -168,7 +174,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <p className="mt-0.5 text-[13px] text-ink-3">{[l.category, l.city, w.country].filter(Boolean).join(' · ') || '—'}</p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <StageBadge stage={l.stage} />
-                <AttentionBadge attention={l.attention} label={l.attentionLabel} />
+                <AttentionBadge attention={l.attention} lane={l.lane} label={l.attentionLabel} />
                 {l.attention === 'reply' && l.replyIntent !== 'other' && <IntentBadge intent={l.replyIntent} />}
                 <ReminderBadge label={l.reminderLabel} tone={l.reminderTone} />
                 <Link href={`/campaigns/${l.campaignSlug}`} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11.5px] font-medium text-ink-2 hover:bg-slate-200">
@@ -229,12 +235,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </div>
           )}
         </div>
-        {l.attention && (
-          <div className={`attn-${l.attention} flex flex-col gap-2.5 border-t border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-fuchsia-50/60 to-amber-50/50 px-4 py-3 sm:flex-row sm:items-center sm:gap-3`}>
+        {l.attention && l.lane && (
+          <div className={`lane-${l.lane} flex flex-col gap-2.5 border-t border-line ${LANE_WASH[l.lane]} px-4 py-3 sm:flex-row sm:items-center sm:gap-3`}>
             <span className="flex min-w-0 flex-1 items-start gap-2.5 text-[13px] text-ink">
               <span className="pulse-dot mt-1.5 shrink-0" aria-hidden />
               <span>
-                <strong className="font-semibold">{l.next?.kind === 'meeting' ? 'You have a call' : ATTENTION_META[l.attention].label}.</strong> {l.next?.kind === 'meeting' ? `It starts at ${formatDateTime(l.bookedAt)}.` : l.next ? `Next: ${l.next.label.charAt(0).toLowerCase()}${l.next.label.slice(1)}.` : ATTENTION_META[l.attention].help}
+                <strong className="font-semibold">{l.next?.kind === 'meeting' ? 'You have a call' : LANE_BANNER[l.lane]}.</strong> {l.next?.kind === 'meeting' ? `It starts at ${formatDateTime(l.bookedAt)}.` : l.next ? `Next: ${l.next.label.charAt(0).toLowerCase()}${l.next.label.slice(1)}.` : `${LANE_META[l.lane].when}.`}
                 {l.next && l.next.href !== `/leads/${l.id}` && (
                   <>
                     {' '}
@@ -298,7 +304,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           <Panel title="Activity">
             <NoteComposer leadId={l.id} />
             <div className="mt-5">
-              <Timeline items={w.timeline} />
+              <Timeline items={w.timeline.slice(0, RECENT_ITEMS)} />
+              {w.timeline.length > RECENT_ITEMS && (
+                <details className="group mt-3">
+                  <summary className="btn w-full cursor-pointer list-none justify-center group-open:hidden [&::-webkit-details-marker]:hidden">Show {w.timeline.length - RECENT_ITEMS} older</summary>
+                  <Timeline items={w.timeline.slice(RECENT_ITEMS)} />
+                </details>
+              )}
             </div>
           </Panel>
         </div>
@@ -306,8 +318,6 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <aside className="space-y-4">
           <Panel title="Details">
             <dl>
-              <Detail label="Phone">{l.links.phoneLabel ?? l.phone}</Detail>
-              <Detail label="Email">{l.email}</Detail>
               <Detail label="Website">
                 {website && (
                   <a href={website} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1">
@@ -323,17 +333,6 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 <Link href={`/campaigns/${l.campaignSlug}`} className="link">
                   {l.campaignName}
                 </Link>
-              </Detail>
-              <Detail label="Sheet">
-                {w.sourceName &&
-                  (w.sourceUrl ? (
-                    <a className="link inline-flex items-center gap-1" href={w.sourceUrl} target="_blank" rel="noopener noreferrer">
-                      {w.sourceName}
-                      {w.rowNumber ? `, row ${w.rowNumber}` : ''} <ExternalLink size={12} aria-hidden />
-                    </a>
-                  ) : (
-                    `${w.sourceName}${w.rowNumber ? `, row ${w.rowNumber}` : ''}`
-                  ))}
               </Detail>
             </dl>
             {w.otherCampaigns.length > 0 && (
@@ -357,35 +356,40 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
           {/* Leads that came to us have no sheet row and no sends to show. */}
           {(w.sourceName || w.sendsAccepted > 0) && (
-            <>
-              <Panel title="Outreach">
+            <Fold title="Outreach history and sheet row" hint={`${w.sendsAccepted} ${w.sendsAccepted === 1 ? 'message' : 'messages'} sent${w.firstContactedAt ? `, first on ${formatDate(w.firstContactedAt)}` : ''}`}>
+              <Panel>
                 <dl>
                   <Detail label="Messages sent">
                     {w.sendsAccepted}
                     {w.followupsAccepted > 0 ? ` (${w.followupsAccepted} follow-up${w.followupsAccepted === 1 ? '' : 's'})` : ''}
                   </Detail>
-                  <Detail label="First contacted">{w.firstContactedAt ? formatDate(w.firstContactedAt) : '—'}</Detail>
-                  <Detail label="Last contacted">{l.lastContactedAt ? formatDate(l.lastContactedAt) : '—'}</Detail>
-                  <Detail label="Next follow-up">{w.nextFollowupAt ? formatDate(w.nextFollowupAt) : 'None'}</Detail>
-                  <Detail label="Sheet status">{w.sheetStatus || '(blank)'}</Detail>
+                  <Detail label="First contacted">{w.firstContactedAt ? formatDate(w.firstContactedAt) : null}</Detail>
+                  <Detail label="Last contacted">{l.lastContactedAt ? formatDate(l.lastContactedAt) : null}</Detail>
+                  <Detail label="Next follow-up">{w.nextFollowupAt ? formatDate(w.nextFollowupAt) : null}</Detail>
+                  <Detail label="Sheet status">{w.sheetStatus}</Detail>
                   <Detail label="Sheet lead stage">{w.sheetStageText}</Detail>
-                </dl>
-                {!w.presentInSource && <p className="mt-2 text-[12px] text-warn">This row is no longer in the sheet; its history is kept.</p>}
-              </Panel>
-
-              <details className="card px-4 py-3 text-[13px]">
-                <summary className="cursor-pointer font-medium text-ink-2">Full sheet row</summary>
-                <dl className="mt-2">
+                  <Detail label="Sheet">
+                    {w.sourceName &&
+                      (w.sourceUrl ? (
+                        <a className="link inline-flex items-center gap-1" href={w.sourceUrl} target="_blank" rel="noopener noreferrer">
+                          {w.sourceName}
+                          {w.rowNumber ? `, row ${w.rowNumber}` : ''} <ExternalLink size={12} aria-hidden />
+                        </a>
+                      ) : (
+                        `${w.sourceName}${w.rowNumber ? `, row ${w.rowNumber}` : ''}`
+                      ))}
+                  </Detail>
                   {Object.entries(w.raw)
-                    .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
+                    .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object' && String(v).trim() !== '')
                     .map(([k, v]) => (
                       <Detail key={k} label={k}>
                         {String(v).slice(0, 400)}
                       </Detail>
                     ))}
                 </dl>
-              </details>
-            </>
+                {!w.presentInSource && <p className="mt-2 text-[12px] text-warn">This row is no longer in the sheet; its history is kept.</p>}
+              </Panel>
+            </Fold>
           )}
         </aside>
       </div>

@@ -10,10 +10,12 @@ import { deriveLeads } from '../lib/sync/derive';
 import { syncMailboxes } from '../lib/sync/mail-sync';
 import { scanN8nWorkflows, syncN8nExecutions, syncUntrackedWorkflowExecutions } from '../lib/sync/n8n-sync';
 import { syncSheets } from '../lib/sync/sheets-sync';
-import { syncWaha } from '../lib/sync/waha';
+import { syncWaha, wahaConfigured } from '../lib/sync/waha';
+import { quickWhatsAppCheck } from '../lib/sync/waha-quick';
 import { syncInstagram } from '../lib/instagram/sync';
 import { syncInbound } from '../lib/inbound/sync';
 import { runLeadAlerts } from '../lib/push/alerts';
+import { refreshOwnWhatsApp } from '../lib/push/own-whatsapp';
 import { loadServiceAddresses } from '../lib/service-addresses';
 
 interface Job {
@@ -58,6 +60,8 @@ async function main(): Promise<void> {
     { name: 'instagram', everySec: 120, run: syncInstagram },
     // Website forms, booked calls and radar: n8n pushes them instantly, this re-check catches anything missed
     { name: 'inbound', everySec: i.sheets, run: async () => log(`inbound: ${(await syncInbound()).join('; ')}`) },
+    // Your own WhatsApp number for hot-lead messages, from the settings sheet (changes about never)
+    { name: 'own-whatsapp', everySec: 6 * 3600, run: async () => log(`own-whatsapp: ${await refreshOwnWhatsApp()}`) },
     { name: 'derive', everySec: i.derive, run: deriveLeads },
     {
       name: 'alerts',
@@ -75,6 +79,22 @@ async function main(): Promise<void> {
       .then((r) => r.sent && log(`phone alerts: ${r.sent} sent`))
       .catch((err) => recordIntegrationError('job:phone-alerts', `Phone alerts failed: ${(err as Error).message}`).catch(() => undefined));
   }, 30_000);
+  // WhatsApp replies: a light look every 30 seconds, so a reply is in the app (and buzzes) without waiting for the full sync.
+  let looking = false;
+  let looks = 0;
+  const whatsappTimer = setInterval(() => {
+    if (looking || !wahaConfigured()) return;
+    looking = true;
+    quickWhatsAppCheck()
+      .then((r) => {
+        if (r.saved || r.failed.length || looks % 120 === 0) log(`whatsapp check: ${r.accounts} accounts, ${r.listed} chats listed, ${r.chats} lead chats read, ${r.saved} new messages${r.failed.length ? `, failed ${r.failed.join('; ')}` : ''}`);
+        looks++;
+      })
+      .catch((err) => log('whatsapp check failed:', (err as Error).message))
+      .finally(() => {
+        looking = false;
+      });
+  }, 30_000);
   // First pass in dependency order: leads (sheets) before send events so events link to leads.
   for (const job of jobs) await runJob(job);
   const next = new Map(jobs.map((j) => [j.name, Date.now() + j.everySec * 1000]));
@@ -84,6 +104,7 @@ async function main(): Promise<void> {
     stopping = true;
     log('shutting down');
     clearInterval(alertTimer);
+    clearInterval(whatsappTimer);
     await pool().end().catch(() => undefined);
     process.exit(0);
   };

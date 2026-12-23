@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, CircleDashed, CircleSlash, HelpCircle, Info, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, CircleSlash, HelpCircle, Info, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Lift, Reveal } from './motion';
 
@@ -29,6 +29,43 @@ export function Card({ title, subtitle, actions, children, className = '', pad =
       ) : null}
       <div className={pad ? 'p-4' : ''}>{children}</div>
     </Reveal>
+  );
+}
+
+/** Things you rarely need: closed until you tap it. Works without JavaScript. */
+export function Fold({ title, hint, icon, open = false, children, className = '' }: { title: ReactNode; hint?: ReactNode; icon?: ReactNode; open?: boolean; children: ReactNode; className?: string }) {
+  return (
+    <details className={`fold group ${className}`} open={open}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)] ring-1 ring-line [&::-webkit-details-marker]:hidden">
+        {icon}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-semibold text-ink">{title}</span>
+          {hint ? <span className="block text-[12.5px] leading-snug text-ink-3">{hint}</span> : null}
+        </span>
+        <ChevronDown size={18} className="shrink-0 text-ink-3 transition-transform duration-200 group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="pt-3">{children}</div>
+    </details>
+  );
+}
+
+/** The "More" page of a section: what each rarely used page is for, in one line. */
+export function LinkList({ items }: { items: { href: string; icon: ReactNode; title: string; text: string; warn?: boolean }[] }) {
+  return (
+    <ul className="card divide-y divide-line overflow-hidden">
+      {items.map(({ href, icon, title, text, warn }) => (
+        <li key={href}>
+          <Link href={href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 hover:bg-slate-50">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${warn ? 'bg-warn-50 text-warn' : 'bg-slate-100 text-ink-2'}`}>{icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">{title}</span>
+              <span className={`block text-[13px] leading-snug ${warn ? 'font-medium text-warn' : 'text-ink-3'}`}>{text}</span>
+            </span>
+            <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -23,7 +23,7 @@ describe('nextStep', () => {
   });
 
   it('has a step for reminders and none for leads that do not need you', () => {
-    expect(nextStep({ ...base, attention: 'due', replyIntent: 'question' })).toEqual({ kind: 'followup', label: 'Follow up now', href: '/leads/7' });
+    expect(nextStep({ ...base, attention: 'due', replyIntent: 'question' })).toEqual({ kind: 'followup', label: 'Your reminder: follow up', href: '/leads/7' });
     expect(nextStep({ ...base, attention: null, replyIntent: 'question' })).toBeNull();
   });
 });

@@ -1,12 +1,10 @@
-/** Results: what the outreach produced. One section, four views (the active tab is decided client-side). */
+/** Results: what the outreach produced. The answer first; the detailed views sit under More (the active tab is decided client-side). */
 import { BarChart3 } from 'lucide-react';
 import { TabNav } from '@/components/TabNav';
 
 const TABS = [
-  { href: '/campaigns', label: 'Sources' },
-  { href: '/overview', label: 'Performance' },
-  { href: '/sending', label: 'Sending' },
-  { href: '/reports', label: 'Exports' },
+  { href: '/campaigns', label: 'By source' },
+  { href: '/results', label: 'More', also: ['/overview', '/sending', '/reports'] },
 ];
 
 export default function ResultsLayout({ children }: { children: React.ReactNode }) {

@@ -2,14 +2,15 @@
 
 import { SlidersHorizontal } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 
-export function WaInboxFilters({ accounts, campaigns }: { accounts: string[]; campaigns: { slug: string; name: string }[] }) {
+export function WaInboxFilters({ accounts, campaigns, children }: { accounts: string[]; campaigns: { slug: string; name: string }[]; children?: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
   const [pending, start] = useTransition();
-  const active = ['account', 'campaign', 'from', 'to'].filter((k) => sp.get(k)).length;
+  const rare = ['unread', 'all', 'auto_replies'].includes(sp.get('view') ?? '');
+  const active = ['account', 'campaign', 'from', 'to'].filter((k) => sp.get(k)).length + (rare ? 1 : 0);
   // The extra filters fold away behind one button so the chat list keeps its room.
   const [open, setOpen] = useState(active > 0);
 
@@ -38,6 +39,7 @@ export function WaInboxFilters({ accounts, campaigns }: { accounts: string[]; ca
         <SlidersHorizontal size={15} aria-hidden /> Filters{active ? ` (${active})` : ''}
       </button>
       <div className={`${open ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2`}>
+        {children}
         <select className="field py-1 text-[12.5px]" value={sp.get('account') ?? ''} onChange={(e) => go({ account: e.target.value })} aria-label="Account">
           <option value="">All accounts</option>
           {accounts.map((a) => (

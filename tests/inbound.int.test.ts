@@ -37,7 +37,7 @@ d('inbound leads and phone alerts', () => {
     await db.q('truncate leads, inbound_messages, lead_alerts, push_subscriptions, app_state restart identity cascade');
     await db.q(`insert into push_subscriptions (endpoint, p256dh, auth) values ('https://web.push.apple.com/x', 'k', 'a')`);
     // time of day must not matter unless a test sets it
-    await (await import('@/lib/push/settings')).savePushSettings({ quiet: false });
+    await (await import('@/lib/push/settings')).savePushSettings({ quiet: false, morning: false });
   });
   afterAll(async () => {
     await db?.pool().end();

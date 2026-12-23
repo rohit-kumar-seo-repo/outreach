@@ -165,7 +165,7 @@ function mapRow(source: InboundSource, r: Row, opts: MapOpts): InboundEvent | nu
       const hot = s(r.Priority, 20).toUpperCase() === 'HOT';
       return {
         kind: 'radar', source: s(r.Source, 100) || 'Forum', campaign: RADAR_CAMPAIGN, extId: `radar:${id}`, name: s(r.Title, 150) || 'Suspended advertiser', email: null, phone: null, company: null, website: null, city: null,
-        title: orNull(s(r['Issue Type'], 150)), body: orNull(s(r.Title, 500)), intent: 'question', needsYou: hot && !outcome, link, startsAt: null, status: outcome || (hot ? 'hot' : 'warm'),
+        title: orNull(s(r['Issue Type'], 150)), body: orNull(s(r.Title, 500)), intent: 'question', needsYou: !outcome, link, startsAt: null, status: outcome || (hot ? 'hot' : 'warm'),
         details: details([['Where', s(r.Source, 100)], ['Problem', s(r['Issue Type'], 150)], ['Outcome', outcome], ['Reply', s(r['Reply To Paste'], 4000)], ['DM', s(r['DM Line'], 1000)]]),
         receivedAt: when,
       };

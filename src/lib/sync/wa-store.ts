@@ -77,6 +77,9 @@ export const WA_AWAY = `((we|i)( a|['’])(re|m)|we are|i am) (currently |not |t
 /** Greetings ("Thank you for contacting…", "Welcome to…"): automatic when they arrive within 3 minutes of our message. */
 export const WA_GREETING = `thank(s| you) for (contacting|reaching out|your (message|interest|enquiry|inquiry)|messaging|getting in touch|writing)|welcome to|how (can|may) (we|i) (help|assist)`;
 
+/** How long a yes may wait for its automatic pitch (n8n takes 1 to 3 minutes) before it counts as waiting on you. */
+const PITCH_WAIT_MINUTES = 6;
+
 /**
  * Keeps WhatsApp data consistent after any sync: moves privacy-ID chats to their real number once
  * known, links messages to leads, and flags automatic greetings/away messages (never counted as replies).
@@ -113,5 +116,20 @@ export async function reconcileWhatsApp(): Promise<void> {
                    or exists (select 1 from send_attempts sa where sa.channel = 'whatsapp' and w.lead_id is not null and sa.lead_id = w.lead_id
                                and sa.result = 'accepted' and sa.occurred_at <= w.sent_at and sa.occurred_at > w.sent_at - interval '3 minutes'))))`,
     [WA_AWAY, WA_GREETING],
+  );
+  // "Hi, are you from …?" campaigns: a yes before the pitch gets the pitch by itself a minute or three later, so it
+  // is not a lead yet. If no pitch followed (paused, failed, an unclear reply), it does need you after a short wait.
+  await q(
+    `update wa_messages w set is_confirm = x.ok
+       from (select w2.id,
+                    ((select count(*) from wa_messages o where o.session = w2.session and o.chat_id = w2.chat_id and o.from_me
+                        and o.sent_at <= w2.sent_at and o.sent_at >= coalesce(l.first_contacted_at, w2.sent_at - interval '14 days') - interval '2 minutes') < 2
+                     and not exists (select 1 from send_attempts sa where sa.lead_id = l.id and sa.step = 1 and sa.result = 'accepted' and sa.occurred_at <= w2.sent_at)
+                     and (w2.sent_at > now() - interval '${PITCH_WAIT_MINUTES} minutes'
+                          or exists (select 1 from wa_messages o where o.session = w2.session and o.chat_id = w2.chat_id and o.from_me
+                                      and o.sent_at > w2.sent_at and o.sent_at <= w2.sent_at + interval '15 minutes'))) as ok
+               from wa_messages w2 join leads l on l.id = w2.lead_id join campaigns c on c.id = l.campaign_id and c.config->>'askFirst' = 'true'
+              where not w2.from_me) x
+      where w.id = x.id and w.is_confirm <> x.ok`,
   );
 }

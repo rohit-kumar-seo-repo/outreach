@@ -84,7 +84,7 @@ d('needs you', () => {
     // Replies come first, then reminders, then quiet leads.
     expect((await listPipeline({ view: 'focus', limit: 50 })).rows.map((r) => r.attention)).toEqual(['reply', 'reply', 'due', 'cold']);
     const c = await focusCounts();
-    expect(c).toMatchObject({ reply: 2, due: 1, cold: 1, total: 4, parked: 1 });
+    expect(c).toMatchObject({ now: 0, today: 3, free: 1, total: 4, parked: 1 });
     expect(c.waitingOnThem).toBeGreaterThanOrEqual(1); // answered
     expect(c.screened).toBeGreaterThanOrEqual(2); // thanks, declined
 

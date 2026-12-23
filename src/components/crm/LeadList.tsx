@@ -2,18 +2,19 @@ import Link from 'next/link';
 import { AlarmClock, ArrowRight, CalendarCheck, MessageSquareText, PhoneCall, Reply, Snowflake } from 'lucide-react';
 import type { LeadCardView } from '@/lib/crm/present';
 import { DismissableItem, FocusActions } from './FocusActions';
+import { StageMenu } from './LeadControls';
 import { AttentionBadge, Avatar, ChannelDot, ContactButtons, IntentBadge, ReminderBadge, StageBadge, StarMark } from './LeadBits';
 
 const NEXT_ICON = { reply: Reply, call: PhoneCall, followup: AlarmClock, checkin: Snowflake, post: MessageSquareText, meeting: CalendarCheck } as const;
 
 /** The one next step, as a tappable row (opens the conversation, or the lead page to call / follow up). */
-export function NextStepRow({ lead }: { lead: Pick<LeadCardView, 'next' | 'attention' | 'attentionLabel' | 'reminderLabel'> }) {
+export function NextStepRow({ lead }: { lead: Pick<LeadCardView, 'next' | 'attention' | 'lane' | 'attentionLabel' | 'reminderLabel'> }) {
   if (!lead.next || !lead.attention) return null;
   const Icon = NEXT_ICON[lead.next.kind];
   // How long it has waited, or (for a reminder) when it was due.
   const sub = lead.attentionLabel ?? (lead.attention === 'due' ? lead.reminderLabel : null);
   return (
-    <Link href={lead.next.href} className={`next-step attn-${lead.attention} pointer-events-auto`}>
+    <Link href={lead.next.href} className={`next-step lane-${lead.lane ?? 'today'} pointer-events-auto`}>
       <span className="next-step-icon">
         <Icon size={14} aria-hidden />
       </span>
@@ -32,10 +33,10 @@ function subline(l: LeadCardView): string {
 
 /**
  * A lead card. Colour-graded by stage (gradient avatar and left edge); a lead that needs you gets
- * a gradient ring in its reason's colours. With `actions`, it also offers Done / Later and folds
- * away once dealt with (used for the "Needs you" lists).
+ * a gradient ring in the colour of its list on Today. With `actions`, it also offers Done / Later and folds
+ * away once dealt with (used for the lists on Today). With `statusMenu`, the stage chip changes the stage on a tap.
  */
-export function LeadListItem({ lead, showStage = true, actions = false }: { lead: LeadCardView; showStage?: boolean; actions?: boolean }) {
+export function LeadListItem({ lead, showStage = true, actions = false, statusMenu = false }: { lead: LeadCardView; showStage?: boolean; actions?: boolean; statusMenu?: boolean }) {
   const name = lead.name || lead.email || lead.links.phoneLabel || `Lead #${lead.id}`;
   // With Done / Later, the contact buttons move down beside them so the badges get the full width.
   const withActions = actions && !!lead.attention;
@@ -55,7 +56,7 @@ export function LeadListItem({ lead, showStage = true, actions = false }: { lead
   // A due reminder's time already sits in the next-step row.
   const reminderChip = !!lead.reminderLabel && !(withActions && lead.attention === 'due');
   const hasChips = stageChip || reminderChip || !!lead.lastCallLabel;
-  const cls = `card accent-bar tint-${lead.stage ?? 'none'} ${lead.attention ? `ring-grad attn-${lead.attention}` : ''} relative transition-shadow hover:shadow-[var(--shadow-pop)]`;
+  const cls = `card accent-bar tint-${lead.stage ?? 'none'} ${lead.lane ? `ring-grad lane-${lead.lane}` : ''} relative transition-shadow hover:shadow-[var(--shadow-pop)]`;
   const body = (
     <>
       <Link href={`/leads/${lead.id}`} className="absolute inset-0 z-0 rounded-[inherit]" aria-label={`Open ${name}`} />
@@ -84,8 +85,8 @@ export function LeadListItem({ lead, showStage = true, actions = false }: { lead
           {(!withActions || hasChips) && (
             <div className="mt-2.5 flex items-center gap-2">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                {!withActions && <AttentionBadge attention={lead.attention} label={lead.attentionLabel} />}
-                {stageChip && <StageBadge stage={lead.stage} />}
+                {!withActions && <AttentionBadge attention={lead.attention} lane={lead.lane} label={lead.attentionLabel} />}
+                {stageChip && (statusMenu ? <StageMenu leadId={lead.id} stage={lead.stage} name={name} /> : <StageBadge stage={lead.stage} />)}
                 {!withActions && (lead.stage === 'new' || !lead.stage || lead.attention === 'reply') && lead.replyIntent !== 'other' && <IntentBadge intent={lead.replyIntent} />}
                 {reminderChip && <ReminderBadge label={lead.reminderLabel} tone={lead.reminderTone} />}
                 {lead.lastCallLabel && (
@@ -113,11 +114,11 @@ export function LeadListItem({ lead, showStage = true, actions = false }: { lead
   return <li className={cls}>{body}</li>;
 }
 
-export function LeadList({ leads, showStage, actions }: { leads: LeadCardView[]; showStage?: boolean; actions?: boolean }) {
+export function LeadList({ leads, showStage, actions, statusMenu, narrow }: { leads: LeadCardView[]; showStage?: boolean; actions?: boolean; statusMenu?: boolean; /** In half a page: one column. */ narrow?: boolean }) {
   return (
-    <ul className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
+    <ul className={`grid grid-cols-1 gap-2.5 ${narrow ? '' : 'xl:grid-cols-2'}`}>
       {leads.map((l) => (
-        <LeadListItem key={l.id} lead={l} showStage={showStage} actions={actions} />
+        <LeadListItem key={l.id} lead={l} showStage={showStage} actions={actions} statusMenu={statusMenu} />
       ))}
     </ul>
   );

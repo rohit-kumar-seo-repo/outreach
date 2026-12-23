@@ -53,8 +53,9 @@ async function main() {
     'wa-dental-india': 80,
     'wa-dental-webdev': 50,
     'wa-dubai-car-recovery': 35,
+    'wa-hi-first': 60,
   };
-  const replyRate: Record<string, number> = { 'agency-outreach-india': 0.06, 'seo-audit-outreach': 0.09, 'google-ads-services-intl': 0.03, 'wa-dental-india': 0.12 };
+  const replyRate: Record<string, number> = { 'agency-outreach-india': 0.06, 'seo-audit-outreach': 0.09, 'google-ads-services-intl': 0.03, 'wa-dental-india': 0.12, 'wa-hi-first': 0.4, 'wa-india-gads': 0.2 };
 
   let uid = 1;
   for (const src of reg.sources) {
@@ -336,6 +337,23 @@ async function main() {
   ]);
   await ingestRows('intent_radar', [
     { ID: 's4', 'Found At (IST)': ago(200), Priority: 'HOT', Source: 'Google Ads Community', 'Issue Type': 'Circumventing systems', Title: 'SAMPLE: Account suspended for circumventing systems, appeal denied twice', Link: 'https://support.google.com/google-ads/community', 'Reply To Paste': 'SAMPLE reply: Sorry to hear this. Two quick checks before you appeal again…', 'DM Line': 'SAMPLE DM: Happy to look at the account with you.' },
+  ]);
+  // The live campaign settings a preview shows (changing them there only changes this copy).
+  const offer = 'Hi, this is SAMPLE. I help cleaning businesses get more calls from Google Ads.\n\nReply "Interested" and I will call you back.';
+  const nudge = 'Hi, just checking if you still want more calls this season. If not, please ignore this and I will not message again.';
+  await q(`insert into app_state (key, value) values ('wa_live_settings', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`, [
+    JSON.stringify({
+      HI_PAUSE: 'NO',
+      HI_DAILY_LIMIT: '10',
+      HI_MSG1_TEXT: 'Hi, are you from {business}?',
+      HI_PITCH_TEXT: 'Thanks for confirming!\n\nI am SAMPLE, a certified ads expert.\n\nJust wanted to check if you are looking to run ads for your business.',
+      PAUSE: 'YES',
+      SENDERS: 'default=7011:10,dubai_car_recovery=8448:10',
+      MSG1_TEXT: offer,
+      MSG1_TEXT_G: offer,
+      FOLLOWUP_TEXT: nudge,
+      FOLLOWUP_TEXT_G: nudge,
+    }),
   ]);
   await deriveLeads();
   await evaluateAlerts();

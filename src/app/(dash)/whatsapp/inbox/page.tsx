@@ -102,21 +102,22 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
               </Link>
             ))}
           </div>
-          <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-            {(['unread', 'all', 'auto_replies'] as WaView[]).map((v) => (
-              <Link
-                key={v}
-                href={hrefFor({ view: v, openChat: undefined, openSession: undefined })}
-                aria-current={view === v ? 'page' : undefined}
-                className="chip !min-h-8 !py-1 !text-[12px]"
-              >
-                {VIEW_LABELS[v]}
-                {counts[v] > 0 && <span className="tabular opacity-70">{counts[v]}</span>}
-              </Link>
-            ))}
-          </div>
-          <WaInboxFilters accounts={sessions.map((s) => s.name)} campaigns={campaigns} />
-          {VIEW_HELP[view] && <p className="text-[12px] leading-snug text-ink-3">{VIEW_HELP[view]}</p>}
+          <WaInboxFilters accounts={sessions.map((s) => s.name)} campaigns={campaigns}>
+            <div className="flex w-full flex-wrap gap-1.5">
+              {(['unread', 'all', 'auto_replies'] as WaView[]).map((v) => (
+                <Link
+                  key={v}
+                  href={hrefFor({ view: v, openChat: undefined, openSession: undefined })}
+                  aria-current={view === v ? 'page' : undefined}
+                  className="chip !min-h-8 !py-1 !text-[12px]"
+                >
+                  {VIEW_LABELS[v]}
+                  {counts[v] > 0 && <span className="tabular opacity-70">{counts[v]}</span>}
+                </Link>
+              ))}
+            </div>
+          </WaInboxFilters>
+          {view !== 'needs_you' && VIEW_HELP[view] && <p className="text-[12px] leading-snug text-ink-3">{VIEW_HELP[view]}</p>}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {threads.length === 0 ? (

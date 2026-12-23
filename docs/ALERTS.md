@@ -15,17 +15,34 @@
 - Forms from any other site are refused. Client-site leads never land here.
 - Form checks are ignored: anything sent from an address on one of the own domains, or from an `@example.…` address. Your personal address still counts, so you can try a form yourself.
 - A booked call moves the lead to Meeting and sets a reminder at the call's time. Cancelling it removes that reminder.
-- Hot radar posts ask for you for 48 hours, then drop out by themselves. "Done" on a radar post does not put it in the pipeline.
+- Radar posts wait for you for 48 hours (hot ones under Today, weaker ones under When free), then drop out by themselves. "Done" on a radar post does not put it in the pipeline.
+
+## Now, Today, When free
+
+Every lead that needs you is in one of three lists (`laneSql()` in `src/lib/crm/attention.ts`):
+
+| List | Who |
+|---|---|
+| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a booked call starting within 15 minutes |
+| Today | Other questions and interest, hot radar posts, your reminders |
+| When free | Good leads quiet for 5 days, people who said "later", weaker radar posts |
+
+A lead that keeps waiting slides down: out of Now after 3 days, into When free after 14. The number on the app icon is Now + Today.
+
+"Hi first" campaigns: a yes to the first "are you from …?" gets the offer from n8n by itself, so it is not a lead yet. If no offer follows within 6 minutes, it does need you (`is_confirm` in `src/lib/sync/wa-store.ts`).
 
 ## What buzzes the phone
 
 | Event | Alert |
 |---|---|
-| Website form, or anyone who asks for a call (email, WhatsApp, form) | Once, right away. One more after 15 minutes if the lead has not been opened. |
+| A lead lands in Now | Once, right away. One more after 15 minutes if the lead has not been opened. |
 | New booked call | Once |
 | Booked call starts within 15 minutes | Once, also in quiet hours |
+| 8:30 every morning | One message: how many leads need you, who is first, today's calls. Not sent after 11:00. |
 | Anything else (questions, radar posts, reminders) | Never. It is the number on the app icon. |
 
+- **Your own WhatsApp**: new leads in Now and new bookings also go to your own number, once each, from one of your connected accounts. The number comes from `ADMIN_CHATID` in the "WA Settings" tab, or from the Phone alerts page, which then wins. It is kept only in the database. Skipped where an n8n workflow already sends the same alert: the rkdigitalmedia.in and builders forms, the main India campaign and the Instagram bots (`*_ALREADY_ON_WHATSAPP` in `src/lib/push/alerts.ts`). Empty those lists when the n8n alerts are switched off.
+- **WhatsApp replies** are looked for every 30 seconds (`src/lib/sync/waha-quick.ts`): it reads the list of chats that changed, then only the chats of leads you contacted.
 - **Quiet hours** (10 pm to 8 am India time, adjustable on the Phone alerts page): nothing buzzes except a booked call about to start. Leads from the night arrive as one message when quiet hours end.
 - Leads more than 16 hours old when an alert could first go out never buzz. Importing old enquiries or turning alerts on later does not flood the phone.
 - Code: `src/lib/push/alerts.ts` (rules), `src/lib/push/send.ts` (Web Push), `public/sw.js` (shows them). Each event has a unique `dedupe_key` in `lead_alerts`.

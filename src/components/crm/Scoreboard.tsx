@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowRight, CalendarCheck, Camera, Globe, Radar, CheckCh
 import { money } from '@/lib/crm/present';
 import type { Channel } from '@/lib/crm/queries';
 import { RANGES, isActive, type Range, type Scoreboard as Board, type SourceHealth, type SourceScore } from '@/lib/metrics/scoreboard';
+import { Fold } from '@/components/ui';
 import { relativeTime } from '@/lib/time';
 
 const nf = new Intl.NumberFormat('en-IN');
@@ -141,8 +142,11 @@ export function Scoreboard({
   moreHref?: string;
 }) {
   const t = board.totals;
-  const shown = showAll ? board.sources : board.sources.filter(isActive);
-  const hidden = board.sources.length - shown.length;
+  // Sources that brought somebody come first; the ones that only sent, or did nothing, are one tap away.
+  const got = (s: SourceScore) => s.replies + s.interested + s.meetings + s.won > 0;
+  const shown = board.sources.filter(got);
+  const rest = board.sources.filter((s) => !got(s) && (showAll || isActive(s)));
+  const hidden = board.sources.length - shown.length - rest.length;
   const wonMoney = t.wonValue > 0 ? money(t.wonValue, t.wonCurrency) : null;
   const period = board.range === 'today' ? 'today' : `in the last ${RANGES[board.range].label}`;
   return (
@@ -182,7 +186,16 @@ export function Scoreboard({
           <SourceRow key={s.id} s={s} detail={detail} />
         ))}
       </ul>
-      {shown.length === 0 && <div className="card mt-3 px-4 py-6 text-center text-[13.5px] text-ink-3">Nothing was sent and nobody replied {period}.</div>}
+      {shown.length === 0 && <div className="card mt-3 px-4 py-6 text-center text-[13.5px] text-ink-3">Nobody replied {period}.</div>}
+      {rest.length > 0 && (
+        <Fold className="mt-3" title={`No answers ${board.range === 'today' ? 'today' : 'in this time'} (${rest.length})`} hint={showAll ? 'Still sending, paused or finished' : 'They sent messages, nobody replied yet'}>
+          <ul className="space-y-2">
+            {rest.map((s) => (
+              <SourceRow key={s.id} s={s} detail={detail} />
+            ))}
+          </ul>
+        </Fold>
+      )}
       {(hidden > 0 || moreHref) && (
         <p className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-3">
           <span>{hidden > 0 ? `${hidden} other source${hidden === 1 ? '' : 's'} with nothing ${period}.` : ''}</span>

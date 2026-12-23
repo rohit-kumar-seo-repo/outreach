@@ -45,9 +45,9 @@ export interface WaReplyRequest {
   body: string;
 }
 
-async function callWaha(path: string, body: unknown): Promise<{ result: 'sent' | 'failed' | 'unknown'; status: string; error?: string; messageId?: string }> {
+export async function callWaha(path: string, body: unknown, timeoutMs = 30_000): Promise<{ result: 'sent' | 'failed' | 'unknown'; status: string; error?: string; messageId?: string }> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 30_000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${env.wahaBaseUrl}${path}`, {
       method: 'POST',

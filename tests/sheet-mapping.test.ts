@@ -157,4 +157,21 @@ describe('sheet mapping', () => {
     expect(rows[0].history.map((h) => h.step)).toEqual([1, 2]);
     expect(rows[0].sourceNextTouchAt).not.toBeNull();
   });
+
+  it('Hi first: two dates give the hello and the offer; paused, wrong-number and own test rows stay out', () => {
+    const rows = [
+      { row_number: 2, 'Business Name': 'Fresh Start', 'Mobile Number': '90000 00001', Status: '' },
+      { row_number: 3, 'Business Name': 'Clean Co', 'Mobile Number': '90000 00002', Status: 'Hi Sent', 'Hi Sent At': '2026-12-20T05:05:00.000Z' },
+      { row_number: 4, 'Business Name': 'Shine', 'Mobile Number': '90000 00003', Status: 'Replied after pitch', 'Hi Sent At': '2026-12-20T05:09:00.000Z', 'Pitch Sent At': '2026-12-20T05:20:00.000Z' },
+      { row_number: 5, 'Business Name': 'Held', 'Mobile Number': '90000 00004', Status: 'Paused' },
+      { row_number: 6, 'Business Name': 'Rohit Test', 'Mobile Number': '90000 00005', Status: 'Hi Sent' },
+      { row_number: 7, 'Business Name': 'Landline', 'Mobile Number': '90000 00006', Status: 'No WhatsApp' },
+    ];
+    const got = mapRows(src('wa_hi_first_sheet'), rows);
+    expect(got.map((l) => [l.name, l.sheetState, l.history.map((h) => h.step)])).toEqual([
+      ['Fresh Start', 'ready', []],
+      ['Clean Co', 'sent', [0]],
+      ['Shine', 'replied', [0, 1]],
+    ]);
+  });
 });

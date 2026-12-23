@@ -232,6 +232,22 @@
       }
     },
     {
+      "slug": "wa-hi-first",
+      "name": "WhatsApp India — Hi first",
+      "channel": "whatsapp",
+      "brand": "whatsapp:default",
+      "description": "Asks one question first (\"Hi, are you from …?\"). The pitch goes out by itself only after a real yes; you take over when they answer the pitch. Messages, daily number and pause are edited in the app and kept in the WA Settings sheet tab (HI_ keys).",
+      "workflowIds": [
+        "2pELzKKi8T9qGvfY",
+        "VO8jmrwlVAqPIlbs"
+      ],
+      "waSession": "default",
+      "askFirst": true,
+      "followup": {
+        "mode": "none"
+      }
+    },
+    {
       "slug": "wa-india-gads",
       "name": "Google Ads WhatsApp Outreach — India",
       "channel": "whatsapp",
@@ -910,6 +926,61 @@
         }
       ],
       "history": "wa_status"
+    },
+    {
+      "key": "wa_hi_first_sheet",
+      "dialCode": "91",
+      "kind": "google_sheet",
+      "name": "WhatsApp India, Hi first (WA Hi First tab)",
+      "channel": "whatsapp",
+      "rowKey": [
+        "Mobile Number",
+        "Business Name"
+      ],
+      "rowKeyNormalize": "phone",
+      "campaign": "wa-hi-first",
+      "phoneRule": "india10",
+      "columns": {
+        "name": [
+          "Business Name"
+        ],
+        "phone": [
+          "Mobile Number"
+        ],
+        "status": "Status",
+        "lastSentAt": "Hi Sent At",
+        "secondSentAt": "Pitch Sent At",
+        "replyNote": "Last Reply"
+      },
+      "blankStatus": "ready",
+      "skipRows": [
+        {
+          "column": "Status",
+          "regex": "^(paused|no whatsapp)"
+        },
+        {
+          "column": "Business Name",
+          "regex": "^rohit test\\b"
+        }
+      ],
+      "statusRules": [
+        {
+          "match": "^(hi sent|pitch due|pitch sent|rohit talking)$",
+          "state": "sent"
+        },
+        {
+          "match": "^(replied after pitch|review|closed)$",
+          "state": "replied"
+        },
+        {
+          "match": "^failed",
+          "state": "failed"
+        }
+      ],
+      "history": "two_step",
+      "omitColumns": [
+        "Claim"
+      ]
     },
     {
       "key": "wa_dental_no_website_sheet",
@@ -1683,6 +1754,64 @@
           },
           "step": {
             "const": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "2pELzKKi8T9qGvfY",
+      "name": "Google Ads WhatsApp Outreach / India (7011) - Hi First 1 Sender",
+      "campaign": {
+        "slug": "wa-hi-first",
+        "source": "wa_hi_first_sheet"
+      },
+      "sendNodes": [
+        {
+          "node": "Send Hi",
+          "provider": "waha",
+          "detect": "waha_key",
+          "sender": {
+            "const": "default"
+          },
+          "recipient": {
+            "node": "Claim Held?",
+            "field": "chatId"
+          },
+          "leadKey": {
+            "node": "Claim Held?",
+            "field": "phone"
+          },
+          "step": {
+            "const": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "VO8jmrwlVAqPIlbs",
+      "name": "Google Ads WhatsApp Outreach / India (7011) - Hi First 2 Reply Handler",
+      "campaign": {
+        "slug": "wa-hi-first",
+        "source": "wa_hi_first_sheet"
+      },
+      "sendNodes": [
+        {
+          "node": "Send Pitch",
+          "provider": "waha",
+          "detect": "waha_key",
+          "sender": {
+            "const": "default"
+          },
+          "recipient": {
+            "node": "Still My Turn",
+            "field": "chatId"
+          },
+          "leadKey": {
+            "node": "Still My Turn",
+            "field": "phone"
+          },
+          "step": {
+            "const": 1
           }
         }
       ]

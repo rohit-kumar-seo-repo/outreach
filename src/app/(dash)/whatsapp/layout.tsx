@@ -3,13 +3,11 @@
 import { MessageCircle } from 'lucide-react';
 import { TabNav } from '@/components/TabNav';
 
+// The two things used every day; everything else is one tap away under More.
 const TABS = [
-  { href: '/whatsapp', label: 'Overview', exact: true },
-  { href: '/whatsapp/inbox', label: 'Inbox' },
+  { href: '/whatsapp/inbox', label: 'Replies' },
   { href: '/whatsapp/campaigns', label: 'Campaigns' },
-  { href: '/whatsapp/templates', label: 'Templates' },
-  { href: '/whatsapp/accounts', label: 'Accounts' },
-  { href: '/whatsapp/reports', label: 'Reports' },
+  { href: '/whatsapp/more', label: 'More', also: ['/whatsapp/accounts', '/whatsapp/templates', '/whatsapp/reports'] },
 ];
 
 export default function WhatsAppLayout({ children }: { children: React.ReactNode }) {

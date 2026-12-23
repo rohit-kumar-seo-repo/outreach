@@ -42,7 +42,7 @@ export function nextStep(lead: {
     }
   }
   if (lead.attention === 'due' && lead.booked) return { kind: 'meeting', label: 'Booked call', href: page };
-  if (lead.attention === 'due') return { kind: 'followup', label: 'Follow up now', href: page };
+  if (lead.attention === 'due') return { kind: 'followup', label: 'Your reminder: follow up', href: page };
   if (lead.attention === 'cold') return { kind: 'checkin', label: 'Check in: gone quiet', href: chat };
   return null;
 }

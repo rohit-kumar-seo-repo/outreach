@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { assertSameOrigin, requireSession } from '@/lib/auth/session';
 import { one, q } from '@/lib/db';
 import { badgeCount } from '@/lib/push/alerts';
+import { ownChatId, ownWhatsApp, saveOwnWhatsApp, sendToMe } from '@/lib/push/own-whatsapp';
 import { sendPush } from '@/lib/push/send';
 import { savePushSettings, type PushSettings } from '@/lib/push/settings';
 
@@ -61,7 +62,7 @@ export async function sendTestAlert(): Promise<PushResult> {
 export async function updatePushSettings(patch: Partial<PushSettings>): Promise<PushResult> {
   const actor = await guard();
   const clean: Partial<PushSettings> = {};
-  for (const k of ['now', 'repeat', 'quiet'] as const) if (typeof patch[k] === 'boolean') clean[k] = patch[k];
+  for (const k of ['now', 'repeat', 'morning', 'whatsapp', 'quiet'] as const) if (typeof patch[k] === 'boolean') clean[k] = patch[k];
   for (const k of ['quietStart', 'quietEnd'] as const) {
     const v = patch[k];
     if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23) clean[k] = v;
@@ -70,6 +71,24 @@ export async function updatePushSettings(patch: Partial<PushSettings>): Promise<
   await audit(actor, 'update_phone_alerts', clean);
   revalidatePath('/notifications');
   return { ok: true };
+}
+
+/** The WhatsApp number that gets your own alerts. Kept in the private database only; never written to the audit log. */
+export async function saveMyNumber(value: string): Promise<PushResult> {
+  const actor = await guard();
+  const chatId = ownChatId(String(value).slice(0, 40));
+  if (!chatId) return { ok: false, error: 'Write the full number with country code, for example +91 98765 43210.' };
+  await saveOwnWhatsApp({ chatId, session: (await ownWhatsApp())?.session ?? null, by: 'you' });
+  await audit(actor, 'change_own_whatsapp', {});
+  revalidatePath('/notifications');
+  return { ok: true };
+}
+
+export async function sendWhatsAppTest(): Promise<PushResult> {
+  await guard();
+  const r = await sendToMe('Test from your Outreach app: hot leads will arrive here like this.');
+  if (r.result === 'sent') return { ok: true };
+  return { ok: false, error: r.result === 'unknown' ? 'WhatsApp has not confirmed it yet. Look at your phone before you try again.' : (r.error ?? 'It could not be sent.') };
 }
 
 /** You opened the lead: no second buzz for it. */

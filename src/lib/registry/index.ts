@@ -80,6 +80,8 @@ const source = z.object({
     touchNumber: z.string().optional(),
     maxTouches: z.string().optional(),
     lastSentAt: z.string().optional(),
+    /** history "two_step": when the second message went out. */
+    secondSentAt: z.string().optional(),
     lastSentDate: z.string().optional(),
     lastSentDateFallback: z.string().optional(),
     subject: z.string().optional(),
@@ -98,10 +100,12 @@ const source = z.object({
   blankStatus: z.enum(SHEET_STATES),
   requireDraft: z.boolean().optional(),
   statusRules: z.array(statusRule),
-  history: z.enum(['status_sent_iso', 'touch_sequence', 'status_sent_date', 'fu_status', 'stage_counter', 'wa_status']),
+  history: z.enum(['status_sent_iso', 'touch_sequence', 'status_sent_date', 'fu_status', 'stage_counter', 'wa_status', 'two_step']),
   // Follow-ups stored as separate rows: pattern captures (lead key, step) from `column`, e.g. "^(.*)-fu(\\d+)$".
   touchRows: z.object({ column: z.string(), pattern: z.string() }).optional(),
   omitColumns: z.array(z.string()).optional(),
+  /** Rows that are not leads (parked by hand, test numbers): left out completely. */
+  skipRows: z.array(z.object({ column: z.string(), regex: z.string() })).optional(),
 });
 
 const campaign = z.object({
@@ -113,6 +117,8 @@ const campaign = z.object({
   workflowIds: z.array(z.string()).default([]),
   leadsFromSends: z.boolean().optional(),
   waSession: z.string().optional(),
+  /** WhatsApp: the first message only asks who they are and n8n answers a yes with the pitch, so that first yes is not a lead yet. */
+  askFirst: z.boolean().optional(),
   followup: z.object({
     mode: z.enum(['none', 'source_schedule', 'days_after_last']),
     cadenceDays: z.array(z.number()).optional(),

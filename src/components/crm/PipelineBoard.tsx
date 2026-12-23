@@ -80,7 +80,7 @@ export function PipelineBoard({ columns, totals, stages }: { columns: Columns; t
                         e.dataTransfer.setData('text/lead-id', String(l.id));
                         e.dataTransfer.effectAllowed = 'move';
                       }}
-                      className={`group accent-bar tint-${s} relative cursor-grab rounded-xl bg-white p-3 shadow-[var(--shadow-card)] ring-1 ring-line active:cursor-grabbing ${l.attention ? `ring-grad attn-${l.attention}` : ''}`}
+                      className={`group accent-bar tint-${s} relative cursor-grab rounded-xl bg-white p-3 shadow-[var(--shadow-card)] ring-1 ring-line active:cursor-grabbing ${l.lane ? `ring-grad lane-${l.lane}` : ''}`}
                     >
                       <Link href={`/leads/${l.id}`} className="block">
                         <span className="flex items-center gap-1.5">
@@ -92,7 +92,7 @@ export function PipelineBoard({ columns, totals, stages }: { columns: Columns; t
                       </Link>
                       {(l.reminderLabel || l.attentionLabel) && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                          <AttentionBadge attention={l.attention} label={l.attentionLabel} />
+                          <AttentionBadge attention={l.attention} lane={l.lane} label={l.attentionLabel} />
                           <ReminderBadge label={l.reminderLabel} tone={l.reminderTone} />
                         </div>
                       )}
