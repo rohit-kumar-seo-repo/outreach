@@ -27,6 +27,14 @@ export async function resolveIntegrationErrors(sourceKey: string): Promise<void>
   await q(`update integration_errors set resolved_at = now() where source_key = $1 and resolved_at is null`, [sourceKey]);
 }
 
+/**
+ * A problem that is still there is recorded again on every run. One not seen for two days is over
+ * (a single message, a workflow that is gone), so it stops asking for attention. The row stays as history.
+ */
+export async function closeOldIntegrationErrors(): Promise<void> {
+  await q(`update integration_errors set resolved_at = now() where resolved_at is null and last_seen_at < now() - interval '2 days'`);
+}
+
 // Bearer tokens first, so "Authorization: Bearer <token>" loses the token itself.
 const BEARER = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const KEY_VALUE = /(authorization|x-api-key|x-n8n-api-key|x-outreach-bridge-key|api[_-]?key|token|password|secret)(["'\s:=]+)([^\s"',}]+)/gi;

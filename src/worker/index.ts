@@ -2,7 +2,7 @@
 // Postgres advisory locks so a slow run is never overlapped by the next tick (or a second worker).
 import { env } from '../lib/env';
 import { pool, withAdvisoryLock } from '../lib/db';
-import { recordIntegrationError } from '../lib/errors';
+import { closeOldIntegrationErrors, recordIntegrationError, resolveIntegrationErrors } from '../lib/errors';
 import { migrate } from '../lib/migrate';
 import { syncRegistry } from '../lib/registry/sync';
 import { evaluateAlerts } from '../lib/alerts';
@@ -31,6 +31,7 @@ async function runJob(job: Job): Promise<void> {
   const res = await withAdvisoryLock(`job:${job.name}`, async () => {
     try {
       await job.run();
+      await resolveIntegrationErrors(`job:${job.name}`);
     } catch (err) {
       log(`${job.name} failed:`, (err as Error).message);
       await recordIntegrationError(`job:${job.name}`, `${job.name} job crashed: ${(err as Error).message}`).catch(() => undefined);
@@ -67,6 +68,7 @@ async function main(): Promise<void> {
       name: 'alerts',
       everySec: i.alerts,
       run: async () => {
+        await closeOldIntegrationErrors();
         const r = await evaluateAlerts();
         if (r.opened) log(`alerts: ${r.opened} new, ${r.open} open`);
       },
@@ -74,10 +76,18 @@ async function main(): Promise<void> {
   ];
   // Phone alerts run on their own clock, from before the first pass: a slow sync job or a restart must never
   // delay a buzz or a "call in 15 minutes".
+  let alertsBroken = true; // also closes one left open by an earlier start
   const alertTimer = setInterval(() => {
     runLeadAlerts()
-      .then((r) => r.sent && log(`phone alerts: ${r.sent} sent`))
-      .catch((err) => recordIntegrationError('job:phone-alerts', `Phone alerts failed: ${(err as Error).message}`).catch(() => undefined));
+      .then(async (r) => {
+        if (r.sent) log(`phone alerts: ${r.sent} sent`);
+        if (alertsBroken) await resolveIntegrationErrors('job:phone-alerts');
+        alertsBroken = false;
+      })
+      .catch((err) => {
+        alertsBroken = true;
+        return recordIntegrationError('job:phone-alerts', `Phone alerts failed: ${(err as Error).message}`).catch(() => undefined);
+      });
   }, 30_000);
   // WhatsApp replies: a live stream from the WhatsApp server, so a reply is in the app (and buzzes) at once.
   const whatsapp = startWhatsAppLive(log);

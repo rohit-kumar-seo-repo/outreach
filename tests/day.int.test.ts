@@ -231,6 +231,7 @@ d('a working day', () => {
       expect(await db.q(`select 1 from wa_contacts where phone = '918888888888'`)).toHaveLength(0);
       clients[0].destroy();
       await until(() => signIns.length === 2);
+      expect(log).toContain('whatsapp live: receiving messages');
       expect(log.join(' ')).not.toMatch(/waha-test|Dinner|call me|91\d{8}/);
     } finally {
       await live.stop();
@@ -238,6 +239,16 @@ d('a working day', () => {
       server.close();
     }
   }, 20_000);
+
+  it('a problem not seen for two days stops asking for attention; one that keeps coming back stays', async () => {
+    const { closeOldIntegrationErrors, recordIntegrationError } = await import('@/lib/errors');
+    await recordIntegrationError('test:old', 'Stopped long ago');
+    await recordIntegrationError('test:again', 'Still broken');
+    await db.q(`update integration_errors set last_seen_at = now() - interval '3 days' where source_key like 'test:%'`);
+    await recordIntegrationError('test:again', 'Still broken');
+    await closeOldIntegrationErrors();
+    expect(await db.q(`select source_key from integration_errors where source_key like 'test:%' and resolved_at is null`)).toEqual([{ source_key: 'test:again' }]);
+  });
 
   it('changes a live campaign only after the sheet confirms it, and only its own settings', async () => {
     const { changeCampaign } = await import('@/app/actions/campaign');

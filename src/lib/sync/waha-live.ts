@@ -135,6 +135,7 @@ export function startWhatsAppLive(log: (line: string) => void, settleMs = SETTLE
     const ws = new WebSocket(url);
     socket = ws;
     let opened = false;
+    let heard = false;
     ws.onopen = () => {
       opened = true;
       lastHeard = Date.now();
@@ -153,6 +154,8 @@ export function startWhatsAppLive(log: (line: string) => void, settleMs = SETTLE
         return;
       }
       if (event.event !== 'message.any') return;
+      if (!heard) log('whatsapp live: receiving messages');
+      heard = true;
       inTurn(async () => {
         if (!(await takeLiveMessage(event.session, event.payload))) return;
         saved++;
