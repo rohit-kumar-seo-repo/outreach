@@ -88,7 +88,7 @@ export async function quickWhatsAppCheck(now = Date.now()): Promise<{ accounts: 
     for (const { name } of sessions) {
       if ((pausedUntil.get(name) ?? 0) > now) continue;
       try {
-        const list = await get<Record<string, unknown>[]>(`/api/${encodeURIComponent(name)}/chats?limit=${CHATS}&offset=0&sortBy=messageTimestamp&sortOrder=desc`);
+        const list = await get<Record<string, unknown>[]>(`/api/${encodeURIComponent(name)}/chats?limit=${CHATS}&offset=0&sortBy=conversationTimestamp&sortOrder=desc`);
         out.accounts++;
         if (!firstLook.has(name)) firstLook.set(name, Math.floor(now / 1000) - FIRST_LOOK_SEC);
         for (const chat of Array.isArray(list) ? list : []) {

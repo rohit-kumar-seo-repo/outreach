@@ -65,6 +65,8 @@ d('a working day', () => {
         toMe.push(body);
         return json({ id: `true_${toMe.length}` });
       }
+      // The real server answers 400 to any other sort field.
+      if (u.pathname.endsWith('/chats') && !['conversationTimestamp', 'id', 'name'].includes(u.searchParams.get('sortBy') ?? 'id')) return json({ error: 'Bad Request' }, 400);
       if (u.pathname.endsWith('/chats')) return json(chats[u.pathname.split('/')[2]] ?? []);
       if (u.pathname.endsWith('/messages')) return json(messages[decodeURIComponent(u.pathname.split('/')[4])] ?? []);
       if (u.pathname.endsWith('/outreach-dashboard-bridge')) return json({ ok: true, source: 'wa_settings', rows: sheet });
@@ -199,8 +201,8 @@ d('a working day', () => {
     await said(l, 'Here is my offer', 40, true);
     await db.q(`insert into send_attempts (idempotency_key, campaign_id, lead_id, channel, recipient, recipient_norm, step, result, source, occurred_at) select 'd1', campaign_id, id, 'whatsapp', phone, phone_norm, 0, 'accepted', 'sheet_status', now() - interval '1 hour' from leads where id = $1`, [l.id]);
     const ts = Math.floor(Date.now() / 1000) - 20;
-    chats.default = [{ id: '918888888888@c.us', conversationTimestamp: ts }, { id: `${l.num}@c.us`, conversationTimestamp: ts }];
-    messages[`${l.num}@c.us`] = [{ id: `false_${l.num}@c.us_REPLY12345`, timestamp: ts, fromMe: false, body: 'Yes, please call me' }];
+    chats.default = [{ id: 'status@broadcast', conversationTimestamp: ts }, { id: '918888888888@s.whatsapp.net', conversationTimestamp: { low: ts, high: 0, unsigned: true } }, { id: `${l.num}@s.whatsapp.net`, conversationTimestamp: ts }];
+    messages[`${l.num}@s.whatsapp.net`] = [{ id: `false_${l.num}@c.us_REPLY12345`, timestamp: ts, fromMe: false, body: 'Yes, please call me' }];
     expect(await quickWhatsAppCheck()).toMatchObject({ accounts: 1, chats: 1, saved: 1, failed: [] });
     expect(phone.map((m) => m.title)).toEqual(['Asked for a call: Sparkle']);
     expect(calls.filter((c) => c.includes('/messages'))).toHaveLength(1);
