@@ -42,7 +42,7 @@ A lead that keeps waiting slides down: out of Now after 3 days, into When free a
 | Anything else (questions, radar posts, reminders) | Never. It is the number on the app icon. |
 
 - **Your own WhatsApp**: new leads in Now and new bookings also go to your own number, once each, from one of your connected accounts. The number comes from `ADMIN_CHATID` in the "WA Settings" tab, or from the Phone alerts page, which then wins. It is kept only in the database. Skipped where an n8n workflow already sends the same alert: the rkdigitalmedia.in and builders forms, the main India campaign and the Instagram bots (`*_ALREADY_ON_WHATSAPP` in `src/lib/push/alerts.ts`). Empty those lists when the n8n alerts are switched off.
-- **WhatsApp replies** are looked for every 30 seconds (`src/lib/sync/waha-quick.ts`): it reads the list of chats that changed, then only the chats of leads you contacted.
+- **WhatsApp replies** arrive at once: the worker listens to the WhatsApp server's live stream (`src/lib/sync/waha-live.ts`) and keeps only messages from leads you contacted. Personal chats and groups that pass by are dropped, never stored or logged. If the stream is down, the full sync every 15 minutes still brings the replies.
 - **Quiet hours** (10 pm to 8 am India time, adjustable on the Phone alerts page): nothing buzzes except a booked call about to start. Leads from the night arrive as one message when quiet hours end.
 - Leads more than 16 hours old when an alert could first go out never buzz. Importing old enquiries or turning alerts on later does not flood the phone.
 - Code: `src/lib/push/alerts.ts` (rules), `src/lib/push/send.ts` (Web Push), `public/sw.js` (shows them). Each event has a unique `dedupe_key` in `lead_alerts`.

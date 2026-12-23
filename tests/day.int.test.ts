@@ -1,5 +1,9 @@
 // Now / Today / When free, the 8:30 message, hot leads on your own WhatsApp, WhatsApp replies at once and
 // changing a live campaign, against a real Postgres (set TEST_DATABASE_URL; skipped otherwise).
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PushMessage } from '@/lib/push/send';
 
@@ -20,8 +24,6 @@ d('a working day', () => {
   /** Texts sent to your own WhatsApp. */
   let toMe: { session: string; chatId: string; text: string }[] = [];
   let sheet: { Key: string; Value: string }[] = [];
-  let chats: Record<string, unknown[]> = {};
-  let messages: Record<string, unknown[]> = {};
   let calls: string[] = [];
   let sendStatus = 200;
   let n = 0;
@@ -42,8 +44,6 @@ d('a working day', () => {
     phone = [];
     toMe = [];
     calls = [];
-    chats = {};
-    messages = {};
     sendStatus = 200;
     sheet = [
       { Key: 'HI_PAUSE', Value: 'NO' },
@@ -65,10 +65,6 @@ d('a working day', () => {
         toMe.push(body);
         return json({ id: `true_${toMe.length}` });
       }
-      // The real server answers 400 to any other sort field.
-      if (u.pathname.endsWith('/chats') && !['conversationTimestamp', 'id', 'name'].includes(u.searchParams.get('sortBy') ?? 'id')) return json({ error: 'Bad Request' }, 400);
-      if (u.pathname.endsWith('/chats')) return json(chats[u.pathname.split('/')[2]] ?? []);
-      if (u.pathname.endsWith('/messages')) return json(messages[decodeURIComponent(u.pathname.split('/')[4])] ?? []);
       if (u.pathname.endsWith('/outreach-dashboard-bridge')) return json({ ok: true, source: 'wa_settings', rows: sheet });
       if (u.pathname.endsWith('/outreach-dashboard-settings')) {
         for (const [k, v] of Object.entries(body.changes as Record<string, string | number>)) sheet = sheet.map((r) => (r.Key === k ? { Key: k, Value: String(v) } : r));
@@ -80,7 +76,6 @@ d('a working day', () => {
     await db.q(`insert into push_subscriptions (endpoint, p256dh, auth) values ('https://web.push.apple.com/x', 'k', 'a')`);
     await db.q(`insert into wa_sessions (name, status) values ('default', 'WORKING')`);
     await (await import('@/lib/push/settings')).savePushSettings({ quiet: false, morning: false });
-    (await import('@/lib/sync/waha-quick')).forgetWhatsAppChecks();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -194,24 +189,55 @@ d('a working day', () => {
     expect(err!.message).not.toContain('919000000099');
   });
 
-  it('a WhatsApp reply arrives with the next quick look, and personal chats are never opened', async () => {
-    const { quickWhatsAppCheck } = await import('@/lib/sync/waha-quick');
+  it('a WhatsApp reply arrives live, personal chats are dropped, and a lost connection comes back', async () => {
+    // A small stand-in for the WhatsApp server's /ws stream.
+    const clients: Duplex[] = [];
+    const signIns: URLSearchParams[] = [];
+    const server = createServer();
+    server.on('upgrade', (req, sock) => {
+      signIns.push(new URL(req.url!, 'http://x').searchParams);
+      const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+      sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+      sock.on('error', () => undefined);
+      clients.push(sock);
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    vi.stubEnv('WAHA_BASE_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    const push = (payload: Record<string, unknown>, event = 'message.any') => {
+      const data = Buffer.from(JSON.stringify({ event, session: 'default', payload }));
+      const head = data.length < 126 ? Buffer.from([0x81, data.length]) : Buffer.from([0x81, 126, data.length >> 8, data.length & 255]);
+      clients.at(-1)!.write(Buffer.concat([head, data]));
+    };
+    const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true), { timeout: 9_000, interval: 25 });
+
     const l = await lead('wa-hi-first', 'Sparkle', { contacted: 60 });
     await said(l, 'Hi, are you from Sparkle?', 60, true);
     await said(l, 'Here is my offer', 40, true);
     await db.q(`insert into send_attempts (idempotency_key, campaign_id, lead_id, channel, recipient, recipient_norm, step, result, source, occurred_at) select 'd1', campaign_id, id, 'whatsapp', phone, phone_norm, 0, 'accepted', 'sheet_status', now() - interval '1 hour' from leads where id = $1`, [l.id]);
     const ts = Math.floor(Date.now() / 1000) - 20;
-    chats.default = [{ id: 'status@broadcast', conversationTimestamp: ts }, { id: '918888888888@s.whatsapp.net', conversationTimestamp: { low: ts, high: 0, unsigned: true } }, { id: `${l.num}@s.whatsapp.net`, conversationTimestamp: ts }];
-    messages[`${l.num}@s.whatsapp.net`] = [{ id: `false_${l.num}@c.us_REPLY12345`, timestamp: ts, fromMe: false, body: 'Yes, please call me' }];
-    expect(await quickWhatsAppCheck()).toMatchObject({ accounts: 1, chats: 1, saved: 1, failed: [] });
-    expect(phone.map((m) => m.title)).toEqual(['Asked for a call: Sparkle']);
-    expect(calls.filter((c) => c.includes('/messages'))).toHaveLength(1);
-    expect(calls.some((c) => c.includes('918888888888'))).toBe(false);
-    // Nothing new: only the chat list is read.
-    calls = [];
-    expect(await quickWhatsAppCheck()).toMatchObject({ chats: 0, saved: 0 });
-    expect(calls).toEqual(['waha.test/api/default/chats']);
-  });
+    const log: string[] = [];
+    const live = (await import('@/lib/sync/waha-live')).startWhatsAppLive((line) => log.push(line), 50);
+    try {
+      await until(() => log.includes('whatsapp live: connected'));
+      expect(Object.fromEntries(signIns[0])).toEqual({ session: '*', events: 'message.any', 'x-api-key': 'waha-test' });
+      push({ id: 'false_918888888888@c.us_PERSONAL1', timestamp: ts, from: '918888888888@c.us', fromMe: false, body: 'Dinner tonight?' });
+      push({ id: 'false_120363000000@g.us_GROUP12345_918888888888@c.us', timestamp: ts, fromMe: false, body: 'Group chat' });
+      // The lead answers under a hidden number; the real one comes along in the raw part.
+      push({ id: 'false_555000111222@lid_REPLY12345', timestamp: ts, from: '555000111222@lid', fromMe: false, body: 'Yes, please call me', _data: { key: { remoteJid: '555000111222@lid', remoteJidAlt: `${l.num}@s.whatsapp.net` } } });
+      await until(() => phone.length > 0);
+      expect(phone.map((m) => m.title)).toEqual(['Asked for a call: Sparkle']);
+      const kept = await db.q<{ chat_id: string; body: string }>(`select chat_id, body from wa_messages where message_id like 'false%'`);
+      expect(kept).toEqual([{ chat_id: `${l.num}@c.us`, body: 'Yes, please call me' }]);
+      expect(await db.q(`select 1 from wa_contacts where phone = '918888888888'`)).toHaveLength(0);
+      clients[0].destroy();
+      await until(() => signIns.length === 2);
+      expect(log.join(' ')).not.toMatch(/waha-test|Dinner|call me|91\d{8}/);
+    } finally {
+      await live.stop();
+      clients.forEach((c) => c.destroy());
+      server.close();
+    }
+  }, 20_000);
 
   it('changes a live campaign only after the sheet confirms it, and only its own settings', async () => {
     const { changeCampaign } = await import('@/app/actions/campaign');
