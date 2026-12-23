@@ -8,6 +8,9 @@ import { registry } from '../lib/registry';
 import { syncRegistry } from '../lib/registry/sync';
 import { evaluateAlerts } from '../lib/alerts';
 import { ingestRows } from '../lib/inbound/sync';
+import { BRIEF_MODE_SQL, MESSAGE_KEY_SQL } from '../lib/brief/sql';
+import { attentionSql, laneOrderSql } from '../lib/crm/attention';
+import { FROM, REPLY_JOIN } from '../lib/crm/queries';
 import { deriveLeads } from '../lib/sync/derive';
 import { classifyInternal } from '../lib/sync/internal';
 import { recordSendAttempt } from '../lib/sync/record';
@@ -368,6 +371,28 @@ async function main() {
     }),
   ]);
   await deriveLeads();
+  // Ready replies: what the AI would have written for some of the waiting leads (the rest show the built-in ones).
+  const briefs: Record<string, [string, string][]> = {
+    whatsapp: [
+      ['Wants the monthly price, budget is up to 15,000', 'With 15,000 a month we can start small in your area. Shall we have a short call so I can give you an exact price? What time suits you today?'],
+      ['Interested, wants to see what it would look like', 'Sure. Are you running Google Ads right now, or would this be your first time? Then I can send what fits you.'],
+    ],
+    email: [
+      ['Asks what it costs per month', 'Hi,\n\nThanks for your reply. The price depends on your area and how much you want to run. What monthly ad budget do you have in mind? Then I can give you an exact price.\n\nBest,\nSAMPLE'],
+      ['Wants a call next week', 'Hi,\n\nHappy to talk next week. Would Tuesday or Wednesday morning work for you?\n\nBest,\nSAMPLE'],
+      ['Interested, asks for examples', 'Hi,\n\nSure, I will send you two examples from businesses like yours. Are you running any ads at the moment?\n\nBest,\nSAMPLE'],
+    ],
+    website: [['Has two clinics, wants a call today after 4', 'Hi, this is SAMPLE. Thanks for your enquiry. I will call you today after 4. Is this number the best one to reach you?']],
+  };
+  for (const [ch, texts] of Object.entries(briefs)) {
+    const waiting = await q<{ id: number }>(`select l.id ${FROM} ${REPLY_JOIN} where r.ch = $1 and ${attentionSql()} is not null order by ${laneOrderSql()} limit ${texts.length}`, [ch]);
+    for (const [i, { id }] of waiting.entries()) {
+      await q(`insert into lead_briefs (lead_id, message_key, mode, want, reply, written_at) select l.id, ${MESSAGE_KEY_SQL}, ${BRIEF_MODE_SQL}, $2, $3, now() ${FROM} ${REPLY_JOIN} where l.id = $1`, [id, ...texts[i]]);
+    }
+  }
+  await q(`insert into app_state (key, value) values ('brief_about_first', $1), ('brief_settings', '{"me":"SAMPLE"}') on conflict (key) do update set value = excluded.value, updated_at = now()`, [
+    JSON.stringify({ text: 'SAMPLE: I am a certified Google Ads expert and I work alone, so I say I, not we.\nI help local businesses get more calls and enquiries from Google.\nThe next step I want: a short phone call.\nPrice: I ask for their monthly ad budget first, then I give an exact price.' }),
+  ]);
   await evaluateAlerts();
   console.log('Preview database seeded with SAMPLE data.');
   await pool().end();

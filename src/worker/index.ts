@@ -15,6 +15,7 @@ import { startWhatsAppLive } from '../lib/sync/waha-live';
 import { syncInstagram } from '../lib/instagram/sync';
 import { syncInbound } from '../lib/inbound/sync';
 import { runLeadAlerts } from '../lib/push/alerts';
+import { runBriefs } from '../lib/brief/write';
 import { refreshOwnWhatsApp } from '../lib/push/own-whatsapp';
 import { loadServiceAddresses } from '../lib/service-addresses';
 import { tidyNewPeople } from '../lib/whatsapp/new-people';
@@ -92,6 +93,20 @@ async function main(): Promise<void> {
         return recordIntegrationError('job:phone-alerts', `Phone alerts failed: ${(err as Error).message}`).catch(() => undefined);
       });
   }, 30_000);
+  // Ready replies: a few leads at a time, on a separate clock because the AI takes seconds per lead.
+  let writing = false;
+  const briefTimer = setInterval(() => {
+    if (writing) return;
+    writing = true;
+    runBriefs()
+      .then((r) => {
+        if (r.written || r.notes.length) log(`ready replies: ${[`${r.written} written`, ...r.notes].join('; ')}`);
+      })
+      .catch((err) => recordIntegrationError('reply-writer', `Ready replies failed: ${(err as Error).message}`, {}, 'warning').catch(() => undefined))
+      .finally(() => {
+        writing = false;
+      });
+  }, 40_000);
   // WhatsApp replies: a live stream from the WhatsApp server, so a reply is in the app (and buzzes) at once.
   const whatsapp = startWhatsAppLive(log);
   // First pass in dependency order: leads (sheets) before send events so events link to leads.
@@ -108,6 +123,7 @@ async function main(): Promise<void> {
     stopping = true;
     log('shutting down');
     clearInterval(alertTimer);
+    clearInterval(briefTimer);
     await Promise.race([whatsapp.stop(), new Promise((r) => setTimeout(r, 3_000))]).catch(() => undefined);
     await pool().end().catch(() => undefined);
     process.exit(0);

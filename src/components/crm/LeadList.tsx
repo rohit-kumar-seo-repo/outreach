@@ -8,11 +8,12 @@ import { AttentionBadge, Avatar, ChannelDot, ContactButtons, IntentBadge, Remind
 const NEXT_ICON = { reply: Reply, call: PhoneCall, followup: AlarmClock, checkin: Snowflake, post: MessageSquareText, meeting: CalendarCheck } as const;
 
 /** The one next step, as a tappable row (opens the conversation, or the lead page to call / follow up). */
-export function NextStepRow({ lead }: { lead: Pick<LeadCardView, 'next' | 'attention' | 'lane' | 'attentionLabel' | 'reminderLabel'> }) {
+export function NextStepRow({ lead }: { lead: Pick<LeadCardView, 'next' | 'attention' | 'lane' | 'attentionLabel' | 'reminderLabel' | 'aiReply'> }) {
   if (!lead.next || !lead.attention) return null;
   const Icon = NEXT_ICON[lead.next.kind];
   // How long it has waited, or (for a reminder) when it was due.
-  const sub = lead.attentionLabel ?? (lead.attention === 'due' ? lead.reminderLabel : null);
+  const when = lead.attentionLabel ?? (lead.attention === 'due' ? lead.reminderLabel : null);
+  const sub = [when, lead.aiReply && (lead.next.kind === 'reply' || lead.next.kind === 'checkin') ? 'reply ready' : null].filter(Boolean).join(' · ');
   return (
     <Link href={lead.next.href} className={`next-step lane-${lead.lane ?? 'today'} pointer-events-auto`}>
       <span className="next-step-icon">
@@ -71,10 +72,11 @@ export function LeadListItem({ lead, showStage = true, actions = false, statusMe
             {lead.whenLabel && !(withActions && lead.attentionLabel) && <span className="ml-auto shrink-0 text-[11.5px] text-ink-3">{lead.whenLabel}</span>}
           </div>
           <div className="truncate text-[12.5px] text-ink-3">{subline(lead)}</div>
-          {lead.replyText && (
+          {/* What they want in one line; their own words until that is written. */}
+          {(lead.want || lead.replyText) && (
             <p className="mt-1.5 flex gap-1.5 text-[13px] leading-snug text-ink-2">
               <ChannelDot channel={lead.replyChannel} />
-              <span className="line-clamp-2">&ldquo;{lead.replyText}&rdquo;</span>
+              {lead.want ? <span className="line-clamp-2 font-medium text-ink">{lead.want}</span> : <span className="line-clamp-2">&ldquo;{lead.replyText}&rdquo;</span>}
             </p>
           )}
           {withActions && (

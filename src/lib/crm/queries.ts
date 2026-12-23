@@ -6,6 +6,8 @@ import { registry } from '../registry';
 import { addDays, localDate } from '../time';
 import { attentionSql, endOfTodaySqlLiteral, isAttention, isLane, laneOrderSql, laneSql, LAST_TOUCH_SQL, MAY_NEED_YOU_SQL, type Attention, type Lane } from './attention';
 import { contactLinks, type ContactLinks } from './contact';
+import { BRIEF_JOIN, BRIEF_MODE_SQL, BRIEF_REPLY_VALID_SQL } from '../brief/sql';
+import type { BriefMode } from '../brief/rules';
 import { URGENCY_SQL } from '../inbound/sql';
 import { OPEN_STAGES, STAGE_SQL, type Stage, isStage } from './stages';
 
@@ -45,6 +47,14 @@ export interface LeadCard {
   bookedAt: Date | null;
   replyText: string | null;
   replyIntent: string | null;
+  replyAt: Date | null;
+  /** One line on what they want, written by the AI for their latest message (null: not written). */
+  want: string | null;
+  /** The AI's reply to it, while you have not answered yet (see src/lib/brief/ready.ts for the reply to show). */
+  aiReply: string | null;
+  briefMode: BriefMode;
+  /** The last thing you sent them, on any channel. */
+  answeredAt: Date | null;
   /** The in-app conversation their latest reply is in (email thread or WhatsApp chat). */
   replyHref: string | null;
   /** Why this lead needs you (null: it does not). See src/lib/crm/attention.ts. */
@@ -74,13 +84,14 @@ const cardCols = () => `l.id, l.name, l.email_norm as email, l.phone, l.phone_no
   l.last_contacted_at as "lastContactedAt", l.last_activity_at as "lastActivityAt", l.last_call_at as "lastCallAt",
   l.last_call_outcome as "lastCallOutcome", l.call_count as "callCount", l.deal_value::float8 as "dealValue", l.deal_currency as "dealCurrency",
   r.ch as "replyChannel", r.body as "replyText", r.thread as "replyThread", r.session as "replySession", r.chat as "replyChat",
-  l.reply_intent as "replyIntent",
+  l.reply_intent as "replyIntent", r.at as "replyAt",
+  b.want, case when ${BRIEF_REPLY_VALID_SQL} then b.reply end as "aiReply", ${BRIEF_MODE_SQL} as "briefMode", l.last_outbound_at as "answeredAt",
   ${attentionSql()} as attention, ${laneSql()} as lane, ${URGENCY_SQL} as urgency, l.needs_reply_at as "needsReplyAt",
   (select min(i.starts_at) from inbound_messages i where i.lead_id = l.id and i.kind = 'booking' and i.status = 'accepted' and i.starts_at > now() - interval '2 hours') as "bookedAt",
   nullif(greatest(l.last_reply_at, ${LAST_TOUCH_SQL}), '-infinity'::timestamptz) as "lastTouchAt"`;
 
 // Their latest reply on either channel (email body is cleaned in TS; it may still hold quoted history).
-const REPLY_JOIN = `left join lateral (
+export const REPLY_JOIN = `left join lateral (
     select * from (
       (select m.sent_at as at, 'email'::text as ch, left(coalesce(nullif(btrim(m.body_text), ''), m.subject), 1500) as body,
               m.thread_key as thread, null::text as session, null::text as chat
@@ -94,18 +105,22 @@ const REPLY_JOIN = `left join lateral (
       union all
       (select i.received_at, case i.kind when 'form' then 'website' else i.kind end, left(coalesce(i.body, i.title, 'Filled in the form'), 1500), null::text, null::text, null::text
          from inbound_messages i where i.lead_id = l.id and i.kind in ('form', 'booking', 'radar') order by i.received_at desc limit 1)
-    ) x order by at desc nulls last limit 1) r on true`;
+    ) x order by at desc nulls last limit 1) r on true
+  ${BRIEF_JOIN}`;
 
-const FROM = `from leads l join campaigns c on c.id = l.campaign_id left join sources s on s.id = l.source_id`;
+export const FROM = `from leads l join campaigns c on c.id = l.campaign_id left join sources s on s.id = l.source_id`;
 
 function dialCodeFor(sourceKey: string | null): string | null {
   if (!sourceKey) return null;
   return registry().sources.find((s) => s.key === sourceKey)?.dialCode ?? null;
 }
 
+export const waChatHref = (session: string, chatId: string) => `/whatsapp/inbox?chat=${encodeURIComponent(chatId)}&session=${encodeURIComponent(session)}`;
+export const emailThreadHref = (thread: string) => `/inbox?thread=${encodeURIComponent(thread)}`;
+
 function replyHrefOf(r: Pick<CardRow, 'replyChannel' | 'replyThread' | 'replySession' | 'replyChat'>): string | null {
-  if (r.replyChannel === 'whatsapp' && r.replyChat && r.replySession) return `/whatsapp/inbox?chat=${encodeURIComponent(r.replyChat)}&session=${encodeURIComponent(r.replySession)}`;
-  if (r.replyChannel === 'email' && r.replyThread) return `/inbox?thread=${encodeURIComponent(r.replyThread)}`;
+  if (r.replyChannel === 'whatsapp' && r.replyChat && r.replySession) return waChatHref(r.replySession, r.replyChat);
+  if (r.replyChannel === 'email' && r.replyThread) return emailThreadHref(r.replyThread);
   // Instagram: open the DM thread in the Instagram app (ig.me works on phone and web)
   if (r.replyChannel === 'instagram' && r.replyChat) return `https://ig.me/m/${encodeURIComponent(r.replyChat)}`;
   return null;

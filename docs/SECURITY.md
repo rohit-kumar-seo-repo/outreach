@@ -51,6 +51,16 @@
   - Hostinger's `/text` endpoint marks messages read, so the dashboard never calls it. It reads the raw source instead and checks the flag afterwards; if restoring ever fails, unread messages are only loaded after a warning.
 - **Email bodies are shown in a sandboxed iframe.** Scripts, forms and remote images are blocked, so opening a message cannot trigger a tracking pixel.
 
+## Ready replies
+
+The one line and the ready reply are written by an AI model that n8n calls with your own OpenAI account.
+
+- **What is sent:** the last few messages of a lead that needs you, the business category and city, how long they waited, your sign-off name and the text under Set-up → Ready replies. Nothing is sent for anyone else, and nothing at all when the AI is switched off.
+- **What is taken out first:** phone numbers, email addresses, links, the business name and the contact's name, wherever the app knows them. A name the app does not know can still be in the text. Voice notes and pictures are never sent.
+- **What comes back is checked:** a reply with a price, percentage, link, email address or phone number that is neither in the chat nor in your own text is thrown away, and so is a promise of results. The app then shows its built-in reply.
+- **It never sends.** The writer has no way to send a message. The text sits in the reply box until you press the button.
+- **Limits:** 100 leads a day by itself, 200 including "Write another". When the AI fails it waits 10 minutes and shows built-in replies until it is back.
+
 ## Findings to act on
 
 These were found while inspecting the existing setup. None of them was changed by this project.

@@ -1,4 +1,5 @@
 import React from 'react';
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -15,9 +16,17 @@ import {
   Reply,
   Send,
   ShieldAlert,
+  Sparkles,
   StickyNote,
   XCircle,
 } from 'lucide-react';
+import { ReadyElsewhere } from '@/components/brief/ReadyElsewhere';
+import { ReplyComposer } from '@/components/inbox/ReplyComposer';
+import { WaReplyComposer } from '@/components/whatsapp/WaReplyComposer';
+import { readyReply, wantLine } from '@/lib/brief/ready';
+import { briefSettings } from '@/lib/brief/settings';
+import { replyContext } from '@/lib/mail/reply';
+import { waSessions } from '@/lib/metrics/whatsapp';
 import { AttentionBadge, Avatar, IntentBadge, ReminderBadge, StageBadge } from '@/components/crm/LeadBits';
 import { InboundPanel } from '@/components/crm/InboundPanel';
 import { MarkSeen } from '@/components/PhoneAlerts';
@@ -27,7 +36,7 @@ import { LANE_META } from '@/lib/crm/attention';
 import { DealEditor, DeleteActivityButton, LeadActionBar, LogCallPanel, NoteComposer, ReminderPicker, StagePicker, StarButton } from '@/components/crm/LeadControls';
 import { present } from '@/lib/crm/present';
 import { one } from '@/lib/db';
-import { leadWorkspace, type TimelineItem } from '@/lib/crm/queries';
+import { emailThreadHref, leadWorkspace, waChatHref, type TimelineItem } from '@/lib/crm/queries';
 import { CALL_OUTCOMES, STAGE_META, isStage } from '@/lib/crm/stages';
 import { formatDate, formatDateTime } from '@/lib/time';
 import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
@@ -146,10 +155,20 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const w = await leadWorkspace(id);
   if (!w) notFound();
   const l = present(w.card);
+  const { me } = await briefSettings();
+  const want = wantLine(w.card, me);
+  const ready = w.suppressed ? null : readyReply(w.card, me);
   const name = l.name || l.email || l.links.phoneLabel || `Lead #${l.id}`;
-  const waHref = w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null;
-  const emailHref = w.latestThread ? `/inbox?thread=${encodeURIComponent(w.latestThread)}` : null;
-  const replyHref = l.replyChannel === 'whatsapp' ? (w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null) : emailHref;
+  const waHref = w.waChat ? waChatHref(w.waChat.session, w.waChat.chatId) : null;
+  const emailHref = w.latestThread ? emailThreadHref(w.latestThread) : null;
+  // The conversation their latest message is in: the ready reply is sent there, right from this page.
+  const inWhatsApp = l.replyChannel === 'whatsapp' && w.waChat && l.replyHref === waHref ? w.waChat : null;
+  const inEmail = l.replyChannel === 'email' && w.latestThread && l.replyHref === emailHref ? w.latestThread : null;
+  const [sessions, mail] = await Promise.all([inWhatsApp ? waSessions() : [], inEmail ? replyContext(inEmail) : null]);
+  const waWorks = !!inWhatsApp && sessions.some((x) => x.name === inWhatsApp.session && x.status === 'WORKING');
+  const mailWorks = !!mail?.replyable && mail.options.some((o) => o.canSend);
+  // Stays a moment after you send, so you can see that it went out.
+  const justAnswered = !!l.answeredAt && !!l.replyAt && l.answeredAt > l.replyAt && Date.now() - l.answeredAt.getTime() < 10 * 60_000;
   const inboundLatest = l.replyChannel === 'website' || l.replyChannel === 'booking' || l.replyChannel === 'radar';
   const ahead = w.inbound.filter((i) => i.kind === 'booking' && i.status === 'accepted' && i.startsAt && i.startsAt.getTime() > Date.now() - 2 * 3600_000).sort((a, b) => a.startsAt!.getTime() - b.startsAt!.getTime());
   const inboundShown = [...ahead, ...w.inbound.filter((i) => !ahead.includes(i))].slice(0, 2);
@@ -185,6 +204,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </div>
             </div>
           </div>
+          {want && (
+            <div className="mt-3.5 rounded-2xl bg-white/75 px-3.5 py-2.5 ring-1 ring-line/70">
+              <h2 className="text-[12.5px] font-medium text-ink-3">What they want</h2>
+              <p className="text-pretty text-[16.5px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{want}</p>
+            </div>
+          )}
           {(l.links.phoneLabel || l.email) && (
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-2">
               {l.links.phoneLabel && (
@@ -243,13 +268,23 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <span className="pulse-dot mt-1.5 shrink-0" aria-hidden />
               <span>
                 <strong className="font-semibold">{l.next?.kind === 'meeting' ? 'You have a call' : LANE_BANNER[l.lane]}.</strong> {l.next?.kind === 'meeting' ? `It starts at ${formatDateTime(l.bookedAt)}.` : l.next ? `Next: ${l.next.label.charAt(0).toLowerCase()}${l.next.label.slice(1)}.` : `${LANE_META[l.lane].when}.`}
-                {l.next && l.next.href !== `/leads/${l.id}` && (
+                {ready ? (
                   <>
                     {' '}
-                    <Link href={l.next.href} className="link whitespace-nowrap font-medium">
-                      Open the conversation
-                    </Link>
+                    <a href="#reply" className="link whitespace-nowrap font-medium">
+                      See the ready reply
+                    </a>
                   </>
+                ) : (
+                  l.next &&
+                  !l.next.href.startsWith(`/leads/${l.id}`) && (
+                    <>
+                      {' '}
+                      <Link href={l.next.href} className="link whitespace-nowrap font-medium">
+                        Open the conversation
+                      </Link>
+                    </>
+                  )
                 )}
               </span>
             </span>
@@ -266,27 +301,68 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className="space-y-4">
-          {/* A booked call that is still ahead comes first, then the latest thing they sent. */}
-          {inboundShown.map((i) => (
+          {ahead.length > 0 && inboundShown.filter((i) => ahead.includes(i)).map((i) => <InboundPanel key={i.id} item={i} />)}
+          {/* Their own words. A website form shows its own card below instead. */}
+          {((l.replyText && !inboundLatest) || w.sheetReplyNote) && (
+            <section className="card p-4 sm:p-5">
+              {l.replyText && !inboundLatest && (
+                <>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                    <h2 className="text-[14px] font-semibold text-ink">Their words</h2>
+                    {l.replyAt && <span className="text-[12px] text-ink-3">{formatDateTime(l.replyAt)}</span>}
+                  </div>
+                  <p className="rounded-2xl rounded-tl-sm bg-sky-50/70 px-4 py-3 text-[14.5px] leading-relaxed text-ink ring-1 ring-sky-100 [overflow-wrap:anywhere]">{l.replyText === '(media)' ? 'A voice note, picture or file' : l.replyText}</p>
+                </>
+              )}
+              {w.sheetReplyNote && <p className="mt-2 text-[12px] text-ink-3">Sheet note: {w.sheetReplyNote}</p>}
+            </section>
+          )}
+          {inboundShown.filter((i) => !ahead.includes(i)).map((i) => (
             <InboundPanel key={i.id} item={i} />
           ))}
-          {((l.replyText && !inboundLatest) || w.sheetReplyNote) && (
-            <Panel
-              title={l.replyChannel === 'whatsapp' ? 'Their latest WhatsApp' : 'Their latest reply'}
-              action={
-                replyHref ? (
-                  <Link href={replyHref} className="flex items-center gap-1 text-[13px] font-medium text-brand hover:underline">
-                    <Reply size={14} aria-hidden /> Reply
+          {(ready || (justAnswered && !w.suppressed && ((inWhatsApp && waWorks) || (inEmail && mailWorks)))) && (
+            <section id="reply" className={`card scroll-mt-24 p-4 sm:p-5 ${ready ? 'ring-1 ring-indigo-200' : ''}`} aria-label="Your reply">
+              <h2 className="mb-1 flex items-center justify-between gap-2 text-[14px] font-semibold text-ink">
+                <span className="flex items-center gap-2">
+                  <Sparkles size={16} className="text-indigo-600" aria-hidden />
+                  {ready ? (ready.mode === 'checkin' ? 'A check-in, ready for you to check' : 'Reply ready for you to check') : 'Your reply'}
+                </span>
+                {(inWhatsApp || inEmail) && l.replyHref && (
+                  <Link href={l.replyHref} className="link shrink-0 text-[13px] font-medium">
+                    Open the chat
                   </Link>
-                ) : null
-              }
-            >
-              {l.replyText && !inboundLatest && <p className="rounded-2xl rounded-tl-sm bg-sky-50/70 px-4 py-3 text-[14.5px] leading-relaxed text-ink ring-1 ring-sky-100">{l.replyText}</p>}
-              <div className="mt-2 flex flex-wrap gap-x-3 text-[12px] text-ink-3">
-                {l.lastReplyAt && <span>{formatDateTime(l.lastReplyAt)}</span>}
-                {w.sheetReplyNote && <span>Sheet note: {w.sheetReplyNote}</span>}
-              </div>
-            </Panel>
+                )}
+              </h2>
+              {inWhatsApp && waWorks ? (
+                <div className="-mx-2 rounded-2xl bg-[#f0f2f5] px-2 py-2">
+                  <WaReplyComposer key={l.id} ready={ready} titled session={inWhatsApp.session} chatId={inWhatsApp.chatId} initialKey={randomUUID()} canSend reason={null} />
+                </div>
+              ) : inEmail && mail && mailWorks ? (
+                <ReplyComposer
+                  key={l.id}
+                  flat
+                  ready={ready}
+                  thread={inEmail}
+                  initialKey={randomUUID()}
+                  options={mail.options.map((o) => ({ address: o.address, canSend: o.canSend, reason: o.reason }))}
+                  defaultFrom={mail.defaultFrom}
+                  defaultTo={mail.defaultTo}
+                  subject={mail.subject}
+                  warnings={mail.blocked.map((b) => `${b.address} ${b.reason}.`)}
+                />
+              ) : (
+                ready && (
+                  <ReadyElsewhere
+                    key={l.id}
+                    ready={ready}
+                    wa={l.replyChannel === 'instagram' || l.replyChannel === 'email' ? null : l.links.wa}
+                    email={l.replyChannel === 'instagram' || l.replyChannel === 'whatsapp' ? null : l.email}
+                    subject={l.replyChannel === 'email' && mail ? mail.subject : 'Your enquiry'}
+                    instagram={l.replyChannel === 'instagram' ? l.replyHref : null}
+                  />
+                )
+              )}
+            </section>
           )}
 
           <Panel title="Stage">

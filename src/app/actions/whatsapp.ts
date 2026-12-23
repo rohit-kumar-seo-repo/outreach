@@ -178,6 +178,7 @@ export async function sendWaReplyAction(_prev: WaReplyState, form: FormData): Pr
     await q(`update leads set last_outbound_at = greatest(last_outbound_at, now()) where ${LEADS_OF_CHAT}`, [String(form.get('session') ?? ''), String(form.get('chatId') ?? '')]);
   }
   revalidatePath(`${WA_PATH}/inbox`);
+  revalidatePath('/');
   return { ...res, nextKey: res.replyId ? randomUUID() : String(form.get('key') ?? randomUUID()) };
 }
 

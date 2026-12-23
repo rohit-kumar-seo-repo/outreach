@@ -28,6 +28,7 @@ import { loadMessageBody, markHandled, setThreadRead, snoozeThread, unsnoozeThre
 import { ContactButtons, IntentAvatar, IntentBadge, StageBadge } from '@/components/crm/LeadBits';
 import { StagePicker } from '@/components/crm/LeadControls';
 import { OpenEffects } from '@/components/inbox/OpenEffects';
+import { ScrollToReply } from '@/components/ScrollToReply';
 import { ReplyComposer } from '@/components/inbox/ReplyComposer';
 import { ScopePicker } from '@/components/inbox/ScopePicker';
 import { StepLabel } from '@/components/status';
@@ -36,6 +37,9 @@ import { contactLinks } from '@/lib/crm/contact';
 import { isStage } from '@/lib/crm/stages';
 import { env } from '@/lib/env';
 import { bodyPolicy } from '@/lib/mail/body';
+import { readyReply } from '@/lib/brief/ready';
+import { briefSettings } from '@/lib/brief/settings';
+import { cardsByIds, emailThreadHref } from '@/lib/crm/queries';
 import { replyContext } from '@/lib/mail/reply';
 import { campaignOptions } from '@/lib/metrics/campaigns';
 import {
@@ -304,6 +308,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     : [[], [], [], null, null];
   const leadId = messages.find((m) => m.leadId)?.leadId ?? null;
   const lead = leadId ? await leadContext(leadId) : null;
+  // The reply that is already written, when this conversation is the one they are waiting in.
+  const [card] = leadId ? await cardsByIds([leadId]) : [];
+  const ready = card && thread && card.replyHref === emailThreadHref(thread) ? readyReply(card, (await briefSettings()).me) : null;
   const suggestedId = !leadId ? (messages.find((m) => m.suggestedLeadId)?.suggestedLeadId ?? null) : null;
   const suggested = suggestedId ? await leadContext(suggestedId) : null;
   const searchResults = thread && !leadId && sp.leadq ? await leadSearch(sp.leadq) : [];
@@ -928,20 +935,23 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 </ol>
 
                 {reply?.replyable && bounces.length === 0 ? (
-                  <ReplyComposer
-                    key={thread}
-                    thread={thread}
-                    initialKey={randomUUID()}
-                    options={reply.options.map((o) => ({ address: o.address, canSend: o.canSend, reason: o.reason }))}
-                    defaultFrom={reply.defaultFrom}
-                    defaultTo={reply.defaultTo}
-                    subject={reply.subject}
-                    warnings={[
-                      ...unsubscribed.map((b) => `${b.address} ${b.reason}. Only reply if they wrote to you again.`),
-                      ...hardBounced.map((b) => `${b.address}: ${b.reason}. Sending to it is blocked.`),
-                    ]}
-                    linkedTo={lead ? `${lead.name ?? lead.email} (${lead.campaignName})` : null}
-                  />
+                  <div id="reply" className="reply-spot">
+                    {ready && <ScrollToReply key={thread} />}
+                    <ReplyComposer
+                      key={thread}
+                      ready={ready}
+                      thread={thread}
+                      initialKey={randomUUID()}
+                      options={reply.options.map((o) => ({ address: o.address, canSend: o.canSend, reason: o.reason }))}
+                      defaultFrom={reply.defaultFrom}
+                      defaultTo={reply.defaultTo}
+                      subject={reply.subject}
+                      warnings={[
+                        ...unsubscribed.map((b) => `${b.address} ${b.reason}. Only reply if they wrote to you again.`),
+                        ...hardBounced.map((b) => `${b.address}: ${b.reason}. Sending to it is blocked.`),
+                      ]}
+                    />
+                  </div>
                 ) : bounces.length > 0 ? (
                   <p className="text-center text-[12px] text-ink-3">Bounce reports come from the mail system, so there is nothing to reply to.</p>
                 ) : null}

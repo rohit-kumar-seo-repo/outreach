@@ -4,6 +4,8 @@ import { AlertTriangle, CheckCircle2, CircleHelp, Send, XCircle } from 'lucide-r
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { sendReplyAction, type ReplyState } from '@/app/actions/inbox';
+import { GrowingTextarea, useReadyText } from '@/components/brief/ReadyText';
+import type { Ready } from '@/lib/brief/ready';
 
 export interface ComposerOption {
   address: string;
@@ -28,7 +30,8 @@ export function ReplyComposer({
   defaultTo,
   subject,
   warnings,
-  linkedTo,
+  ready = null,
+  flat = false,
 }: {
   thread: string;
   initialKey: string;
@@ -37,29 +40,34 @@ export function ReplyComposer({
   defaultTo: string[];
   subject: string;
   warnings: string[];
-  linkedTo: string | null;
+  /** The reply that is already written, for you to check. */
+  ready?: Ready | null;
+  /** Inside another card: no card of its own. */
+  flat?: boolean;
 }) {
   const [state, action] = useActionState<ReplyState, FormData>(sendReplyAction, { nextKey: initialKey });
   const sendable = options.filter((o) => o.canSend);
   const startFrom = options.find((o) => o.address === defaultFrom) ? defaultFrom! : (sendable[0]?.address ?? options[0]?.address ?? '');
   const [from, setFrom] = useState(startFrom);
-  const [showCc, setShowCc] = useState(false);
   // Controlled fields: React resets uncontrolled ones after every action, which would lose a draft on an error.
   const [to, setTo] = useState(defaultTo.join(', '));
   const [cc, setCc] = useState('');
-  const [body, setBody] = useState('');
+  const text = useReadyText(ready, flat);
+  const { sent } = text;
   const lastHandled = useRef<number | undefined>(undefined);
   const chosen = options.find((o) => o.address === from);
   const switched = !!defaultFrom && from !== defaultFrom;
+  // Who it goes to is one line; the fields open when you want to change them, or when something is missing.
+  const [open, setOpen] = useState(!to || !chosen?.canSend);
 
   // Clear the text after a reply went out (or may have), so it cannot be sent twice by accident.
   useEffect(() => {
     if (state.replyId && state.replyId !== lastHandled.current && (state.status === 'sent' || state.status === 'unknown')) {
       lastHandled.current = state.replyId;
-      setBody('');
+      sent();
       setCc('');
     }
-  }, [state.replyId, state.status]);
+  }, [state.replyId, state.status, sent]);
 
   if (options.length === 0 || sendable.length === 0) {
     const reason = options.find((o) => o.address === defaultFrom)?.reason ?? options[0]?.reason;
@@ -78,84 +86,84 @@ export function ReplyComposer({
   }
 
   return (
-    <section className="card overflow-hidden" aria-label="Reply">
-      <form action={action} className="space-y-2 px-4 py-3 text-[13px]">
+    <section className={flat ? '' : 'card overflow-hidden'} aria-label="Reply">
+      <form action={action} className={`space-y-2 text-[13px] ${flat ? '' : 'px-4 py-3'}`}>
         <input type="hidden" name="key" value={state.nextKey} />
         <input type="hidden" name="thread" value={thread} />
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="reply-from" className="font-medium text-ink-2">
-            Reply from
-          </label>
-          <select id="reply-from" name="from" value={from} onChange={(e) => setFrom(e.target.value)} className="field min-w-0 max-w-full flex-1 py-1 sm:flex-none">
-            {options.map((o) => (
-              <option key={o.address} value={o.address} disabled={!o.canSend}>
-                {o.address}
-                {o.address === defaultFrom ? ' (received this conversation)' : ''}
-                {o.canSend ? '' : ' — unavailable'}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="link ml-auto text-[12px]" onClick={() => setShowCc((v) => !v)} aria-expanded={showCc}>
-            {showCc ? 'Hide Cc' : 'Cc'}
+        {!open && (
+          <>
+            <input type="hidden" name="from" value={from} />
+            <input type="hidden" name="to" value={to} />
+            <input type="hidden" name="cc" value={cc} />
+          </>
+        )}
+        <div className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
+          <p className="min-w-0 flex-1 py-1 [overflow-wrap:anywhere]">
+            To <span className="font-medium text-ink">{to || 'nobody yet'}</span>
+            {cc && <> and {cc}</>} from <span className={switched ? 'font-medium text-warn' : ''}>{from}</span>
+          </p>
+          <button type="button" className="link shrink-0 py-1" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {open ? 'Close' : 'Change'}
           </button>
         </div>
+        {open && (
+          <div className="grid gap-2 rounded-xl bg-slate-50 p-3 ring-1 ring-line sm:grid-cols-[auto_1fr] sm:items-center">
+            <label htmlFor="reply-from" className="text-ink-2">
+              From
+            </label>
+            <select id="reply-from" name="from" value={from} onChange={(e) => setFrom(e.target.value)} className="field w-full min-w-0 py-1">
+              {options.map((o) => (
+                <option key={o.address} value={o.address} disabled={!o.canSend}>
+                  {o.address}
+                  {o.address === defaultFrom ? ' (received this conversation)' : ''}
+                  {o.canSend ? '' : ' (unavailable)'}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="reply-to" className="text-ink-2">
+              To
+            </label>
+            <input id="reply-to" name="to" value={to} onChange={(e) => setTo(e.target.value)} className="field w-full py-1" autoComplete="off" required />
+            <label htmlFor="reply-cc" className="text-ink-2">
+              Copy to
+            </label>
+            <input id="reply-cc" name="cc" value={cc} onChange={(e) => setCc(e.target.value)} className="field w-full py-1" placeholder="Nobody" autoComplete="off" />
+            <span className="text-ink-2">Subject</span>
+            <span className="truncate text-ink" title="Kept as it is so the reply stays in the same conversation">
+              {subject}
+            </span>
+          </div>
+        )}
         {switched && chosen?.canSend && (
           <p className="flex items-start gap-1.5 rounded-md bg-warn-50 px-2.5 py-1.5 text-[12px] text-warn">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden /> You are replying from {from}, not {defaultFrom}, which received this conversation.
           </p>
         )}
         {chosen && !chosen.canSend && chosen.reason && <p className="text-[12px] text-critical">{chosen.reason}</p>}
-        <div className="grid gap-2 sm:grid-cols-[auto_1fr] sm:items-center">
-          <label htmlFor="reply-to" className="text-ink-2">
-            To
-          </label>
-          <input id="reply-to" name="to" value={to} onChange={(e) => setTo(e.target.value)} className="field w-full py-1" autoComplete="off" required />
-          {showCc ? (
-            <>
-              <label htmlFor="reply-cc" className="text-ink-2">
-                Cc
-              </label>
-              <input
-                id="reply-cc"
-                name="cc"
-                value={cc}
-                onChange={(e) => setCc(e.target.value)}
-                className="field w-full py-1"
-                placeholder="Optional, comma-separated"
-                autoComplete="off"
-              />
-            </>
-          ) : (
-            <input type="hidden" name="cc" value={cc} />
-          )}
-          <span className="text-ink-2">Subject</span>
-          <span className="truncate text-ink" title="Kept as-is so the reply stays in the same thread">
-            {subject}
-          </span>
-        </div>
         {warnings.map((w) => (
           <p key={w} className="flex items-start gap-1.5 rounded-md bg-warn-50 px-2.5 py-1.5 text-[12px] text-warn">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden /> {w}
           </p>
         ))}
+        {text.bar}
         <label htmlFor="reply-body" className="sr-only">
           Your reply
         </label>
-        <textarea
+        <GrowingTextarea
           id="reply-body"
           name="body"
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={5}
+          value={text.body}
+          onChange={(e) => text.setBody(e.target.value)}
+          rows={4}
+          max={420}
           required
           maxLength={20000}
           placeholder="Write your reply…"
-          className="field w-full resize-y py-2 leading-relaxed"
+          className="field w-full py-2 leading-relaxed"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11.5px] text-ink-3">
-            Sent through the Hostinger Email API, threaded to this conversation, saved in {from}&rsquo;s Sent folder
-            {linkedTo ? ` and recorded against ${linkedTo}` : ''}. Plain text, no attachments.
+            Stays in the same conversation.
           </p>
           <SendButton disabled={!chosen?.canSend} />
         </div>

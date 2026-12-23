@@ -129,7 +129,7 @@ export function AlertsBanner({ publicKey }: { publicKey: string }) {
   );
 }
 
-function Toggle({ on, label, help, onChange }: { on: boolean; label: string; help: string; onChange: (v: boolean) => void }) {
+export function Toggle({ on, label, help, onChange }: { on: boolean; label: string; help: string; onChange: (v: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex min-h-14 w-full items-center justify-between gap-4 py-2.5 text-left">
       <span>

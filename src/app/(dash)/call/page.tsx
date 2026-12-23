@@ -82,6 +82,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
                   </div>
                 </div>
               </div>
+              {lead.want && <p className="mt-4 text-pretty text-[16px] font-semibold leading-snug text-ink">{lead.want}</p>}
               {lead.replyText && (
                 <blockquote className="mt-4 rounded-2xl rounded-tl-sm bg-white/80 px-4 py-3 text-[15px] leading-relaxed text-ink shadow-sm ring-1 ring-line">
                   &ldquo;{lead.replyText}&rdquo;

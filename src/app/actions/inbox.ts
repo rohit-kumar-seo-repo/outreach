@@ -46,6 +46,7 @@ export async function sendReplyAction(_prev: ReplyState, form: FormData): Promis
   );
   if (res.status === 'sent' || res.status === 'unknown') await deriveLeads();
   revalidatePath('/inbox');
+  revalidatePath('/');
   // Keep the key after a rejection (nothing was recorded) so an immediate double submit still dedupes;
   // rotate it once a reply row exists.
   return { ...res, nextKey: res.replyId ? randomUUID() : String(form.get('key') ?? randomUUID()) };

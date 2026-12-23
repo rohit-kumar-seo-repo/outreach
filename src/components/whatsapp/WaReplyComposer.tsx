@@ -1,10 +1,12 @@
 'use client';
 
 import { AlertTriangle, CheckCircle2, Send, XCircle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { sendWaReplyAction, type WaReplyState } from '@/app/actions/whatsapp';
+import { GrowingTextarea, useReadyText } from '@/components/brief/ReadyText';
+import type { Ready } from '@/lib/brief/ready';
 
 function SendButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
@@ -21,17 +23,18 @@ function SendButton({ disabled }: { disabled: boolean }) {
   );
 }
 
-export function WaReplyComposer({ session, chatId, initialKey, canSend, reason }: { session: string; chatId: string; initialKey: string; canSend: boolean; reason: string | null }) {
+export function WaReplyComposer({ session, chatId, initialKey, canSend, reason, ready = null, titled = false }: { session: string; chatId: string; initialKey: string; canSend: boolean; reason: string | null; /** The reply that is already written, for you to check. */ ready?: Ready | null; titled?: boolean }) {
   const [state, action] = useActionState<WaReplyState, FormData>(sendWaReplyAction, { nextKey: initialKey });
-  const [body, setBody] = useState('');
+  const text = useReadyText(ready, titled);
+  const { sent } = text;
   const lastHandled = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (state.replyId && state.replyId !== lastHandled.current && (state.status === 'sent' || state.status === 'unknown')) {
       lastHandled.current = state.replyId;
-      setBody('');
+      sent();
     }
-  }, [state.replyId, state.status]);
+  }, [state.replyId, state.status, sent]);
 
   if (!canSend) {
     return (
@@ -50,21 +53,22 @@ export function WaReplyComposer({ session, chatId, initialKey, canSend, reason }
         <label htmlFor="wa-reply-body" className="sr-only">
           Your reply
         </label>
+        {text.bar}
         <div className="flex items-end gap-2">
-          <textarea
+          <GrowingTextarea
             id="wa-reply-body"
             name="body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
+            value={text.body}
+            onChange={(e) => text.setBody(e.target.value)}
             rows={1}
             required
             maxLength={4096}
             placeholder="Type a message"
-            className="field max-h-40 min-h-11 w-full flex-1 resize-y rounded-3xl border-0 bg-white px-4 py-2.5 leading-relaxed shadow-sm"
+            className="field min-h-11 w-full flex-1 rounded-3xl border-0 bg-white px-4 py-2.5 leading-relaxed shadow-sm"
           />
           <SendButton disabled={false} />
         </div>
-        <p className="px-2 text-[11px] text-ink-3">Sends from {session} through WAHA: one text message, no automatic follow-up.</p>
+        <p className="px-2 text-[11px] text-ink-3">Sends one WhatsApp message. No automatic follow-up.</p>
         {state.status && (
           <div
             role={state.status === 'sent' ? 'status' : 'alert'}

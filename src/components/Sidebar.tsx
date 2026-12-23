@@ -22,6 +22,7 @@ import {
   Search,
   Settings,
   Smartphone,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ const WORK: Item[] = [
 // Set-up and plumbing: rarely needed, so folded away.
 const MORE: Item[] = [
   { href: '/notifications', label: 'Phone alerts', icon: BellRing },
+  { href: '/replies', label: 'Ready replies', icon: Sparkles },
   { href: '/whatsapp/accounts', label: 'WhatsApp numbers', icon: Smartphone },
   { href: '/alerts', label: 'System alerts', icon: Bell },
   { href: '/integrations', label: 'Integrations', icon: PlugZap },

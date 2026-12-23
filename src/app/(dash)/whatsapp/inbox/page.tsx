@@ -7,8 +7,12 @@ import { NewPersonButtons } from '@/components/whatsapp/NewPerson';
 import { WaClassifyMenu } from '@/components/whatsapp/WaClassifyMenu';
 import { WaInboxFilters } from '@/components/whatsapp/WaInboxFilters';
 import { WaOpenEffects } from '@/components/whatsapp/WaOpenEffects';
+import { ScrollToReply } from '@/components/ScrollToReply';
 import { WaReplyComposer } from '@/components/whatsapp/WaReplyComposer';
 import { EmptyState } from '@/components/ui';
+import { readyReply } from '@/lib/brief/ready';
+import { briefSettings } from '@/lib/brief/settings';
+import { cardsByIds, waChatHref } from '@/lib/crm/queries';
 import { isStage } from '@/lib/crm/stages';
 import { campaignOptions } from '@/lib/metrics/campaigns';
 import { waSessions } from '@/lib/metrics/whatsapp';
@@ -67,6 +71,9 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
   const sessionOk = sessions.find((s) => s.name === openSession)?.status === 'WORKING';
   const lastInbound = [...messages].reverse().find((m) => !m.fromMe);
   const asking = !!context && !context.leadId && !!lastInbound;
+  // The reply that is already written, when this chat is the one they are waiting in.
+  const [card] = context?.leadId ? await cardsByIds([context.leadId]) : [];
+  const ready = card && openChat && openSession && !context?.notLead && card.replyHref === waChatHref(openSession, openChat) ? readyReply(card, (await briefSettings()).me) : null;
   const title = context ? chatTitle({ leadName: context.leadName, contactName: context.contactName, phone: context.phone }) : '';
 
   function hrefFor(patch: Record<string, string | undefined>): string {
@@ -264,7 +271,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
             </div>
 
             {/* Messages */}
-            <div className="min-h-[50vh] flex-1 overflow-y-auto bg-[#efeae2] bg-[radial-gradient(rgba(0,0,0,0.035)_1px,transparent_1px)] bg-[length:14px_14px] px-3 py-4 sm:px-6 lg:min-h-0">
+            <div id="chat-messages" className="min-h-[36vh] flex-1 overflow-y-auto bg-[#efeae2] bg-[radial-gradient(rgba(0,0,0,0.035)_1px,transparent_1px)] bg-[length:14px_14px] px-3 py-4 sm:px-6 lg:min-h-0">
               {days.map((d) => (
                 <div key={d.label} className="space-y-1.5">
                   <div className="sticky top-1 z-10 flex justify-center py-2">
@@ -299,8 +306,11 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
               ))}
             </div>
 
-            <div className="border-t border-line bg-[#f0f2f5] px-3 py-3 sm:px-4">
+            <div id="reply" className="reply-spot border-t border-line bg-[#f0f2f5] px-3 py-3 sm:px-4">
+              <ScrollToReply key={`${openSession}:${openChat}`} />
               <WaReplyComposer
+                key={`${openSession}:${openChat}`}
+                ready={ready}
                 session={openSession}
                 chatId={openChat}
                 initialKey={randomUUID()}

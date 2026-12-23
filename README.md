@@ -10,7 +10,7 @@ It reads data from the tools already in place:
 - WAHA
 - the contact forms on the own websites, Cal.com bookings and the suspension radar (pushed by n8n the moment they arrive)
 
-It never sends outreach itself; the only email it sends is a reply you write in the inbox. Anything that isn't connected is shown as "Not connected" or "No data yet", never as a made-up number.
+It never sends outreach itself; the only messages it sends are replies you send by pressing the button. Anything that isn't connected is shown as "Not connected" or "No data yet", never as a made-up number.
 
 It is also where the leads that respond get worked, phone first: a sales pipeline (New → Contacted → Interested → Meeting → Proposal → Won / Lost), tap-to-call / WhatsApp / email, call logging, reminders and notes. It installs on a phone's home screen (Share → Add to Home Screen on iPhone, Install app on Android).
 
@@ -19,6 +19,7 @@ It is also where the leads that respond get worked, phone first: a sales pipelin
 | Today | The home screen answers two questions. **To do**: people **waiting on you** (they replied and nobody answered), **reminders due**, and hot leads **going quiet**. Each card names the next step ("Answer their question", "They asked for a call"), opens the right conversation in one tap, and has Done / Later; a ring shows how much of today is done, and an Outreach check flags sources that stopped sending. **What we got**: Sent → Replies → Interested → Meetings → Won for today, 7 days or 30 days, in total and per outreach source. Greetings, thanks, auto-replies, no's and leads already answered stay out of the way. See [Needs you](docs/METRICS.md#needs-you-focus) and [What we got](docs/METRICS.md#what-we-got-scoreboard) |
 | Leads | Everyone who responded, by pipeline stage, as a list or a drag-and-drop board; search, filters, CSV export. Each lead page has Call / WhatsApp / Email, stage, reminder, call log, notes, deal value and one timeline of every send, reply, call and note. "All contacts" still lists every sheet row with its outreach status. |
 | Call mode | One lead at a time (due reminders first, then new replies), a big Call button, and one-tap outcomes (Spoke / No answer / Busy / Wrong number) that set the next reminder and move on |
+| Ready replies | Every lead that needs you opens with one line on what they want and a reply already written, in the lead page and in the chat. Change it, then press send; nothing goes out by itself. Switch the AI off, or edit what it knows about you, in the menu under Set-up → Ready replies. See [Ready replies](docs/SECURITY.md#ready-replies) |
 | Phone alerts | Buzzes the phone for a website enquiry, anyone who asks for a call, and booked calls; the number on the app icon is how many people are waiting. Quiet at night. See [docs/ALERTS.md](docs/ALERTS.md) |
 | Results → Performance | Today's KPIs, a delivery funnel (scheduled → attempted → accepted → bounced / confirmed / unverified), a 30-day chart with filters, and sync health |
 | Alerts | Failed n8n runs, sync failures, overdue follow-ups, bounce spikes and daily-limit breaches. Optional email through n8n. |
