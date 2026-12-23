@@ -6,12 +6,15 @@
 // "no reply needed"), and at least one of their unanswered messages needs you (interested, a
 // question, wants a call, later, anything substantive; see src/lib/crm/intent.ts). Waiting chats
 // whose unanswered messages are only "no", a greeting, "thanks" or an auto-reply are "Screened out".
+// A chat with nobody the app knows is "New people" until you say what it is (./new-people.ts); it never
+// counts as needing you. Chats you marked "not a lead" are not listed at all.
 import { NEEDS_YOU_SQL, waIntentSql } from '../crm/intent';
 import { STAGE_SQL } from '../crm/stages';
 import { q, one } from '../db';
 import { Params } from '../metrics/filters';
+import { KEEP_DAYS, outSql } from './new-people';
 
-export const WA_VIEWS = ['needs_you', 'screened', 'unread', 'all', 'auto_replies'] as const;
+export const WA_VIEWS = ['needs_you', 'new_people', 'screened', 'unread', 'all', 'auto_replies'] as const;
 export type WaView = (typeof WA_VIEWS)[number];
 
 export interface WaInboxFilters {
@@ -34,7 +37,8 @@ const BASE_CTE = `
            (array_agg(${waIntentSql('w')} order by w.sent_at desc) filter (where not w.from_me))[1] as last_intent,
            (array_agg(w.lead_id order by w.sent_at desc) filter (where w.lead_id is not null))[1] as lead_id,
            (array_agg(w.campaign_id order by w.sent_at desc) filter (where w.campaign_id is not null))[1] as campaign_id
-      from wa_messages w group by w.chat_id, w.session),
+      from wa_messages w group by w.chat_id, w.session
+     having bool_or(w.lead_id is not null) or not ${outSql('w.chat_id')}),
   oi as (
     select w.session, w.chat_id,
            (array_agg(${waIntentSql('w')} order by (${waIntentSql('w')} in ${NEEDS_YOU_SQL}) desc, w.sent_at desc))[1] as open_intent
@@ -52,21 +56,23 @@ const BASE_CTE = `
            wt.handled_at, wt.needs_followup_at, wt.last_read_at, c.last_intent, oi.open_intent,
            (c.last_in_at is not null and c.last_in_at > coalesce(c.last_out_at, '-infinity') and c.last_in_at > coalesce(wt.handled_at, '-infinity')) as needs_reply,
            (c.last_in_at is not null and c.last_in_at > coalesce(wt.last_read_at, '-infinity')) as unread,
-           l.stage as lead_stage
+           l.stage as lead_stage, c.lead_id is null and c.inbound > 0 as new_person, s.phone as session_phone
       from c
       left join oi on oi.session = c.session and oi.chat_id = c.chat_id
       left join lateral (select body, from_me, is_auto from wa_messages w where w.chat_id = c.chat_id and w.session = c.session order by sent_at desc limit 1) x on true
       left join ct ctc on ctc.chat_id = c.chat_id
       left join leads l on l.id = c.lead_id
       left join campaigns cp on cp.id = c.campaign_id
+      left join wa_sessions s on s.name = c.session
       left join wa_threads wt on wt.session = c.session and wt.chat_id = c.chat_id)`;
 
-const NEEDS_YOU_T = `(t.needs_reply and coalesce(t.open_intent, 'other') in ${NEEDS_YOU_SQL})`;
+const NEEDS_YOU_T = `(t.needs_reply and not t.new_person and coalesce(t.open_intent, 'other') in ${NEEDS_YOU_SQL})`;
 
 function viewSql(view: WaView): string {
   if (view === 'needs_you') return `and ${NEEDS_YOU_T}`;
-  if (view === 'screened') return `and t.needs_reply and not ${NEEDS_YOU_T}`;
-  if (view === 'unread') return 'and t.unread';
+  if (view === 'new_people') return `and t.new_person and t.last_in_at > now() - interval '${KEEP_DAYS} days'`;
+  if (view === 'screened') return `and t.needs_reply and not t.new_person and not ${NEEDS_YOU_T}`;
+  if (view === 'unread') return 'and t.unread and not t.new_person';
   if (view === 'auto_replies') return 'and t.auto_replies > 0';
   return '';
 }
@@ -106,6 +112,10 @@ export interface WaThreadRow {
   unread: boolean;
   handledAt: Date | null;
   needsFollowupAt: Date | null;
+  /** Nobody the app knows yet: waiting for "It's a lead" / "Not a lead". */
+  newPerson: boolean;
+  /** Your number this chat is on. */
+  sessionPhone: string | null;
 }
 
 const ROW_COLS = `t.chat_id as "chatId", t.session, t.last_at as "lastAt", t.phone, t.hidden_number as "hiddenNumber",
@@ -113,7 +123,7 @@ const ROW_COLS = `t.chat_id as "chatId", t.session, t.last_at as "lastAt", t.pho
   t.last_body as "lastBody", t.last_from_me as "lastFromMe", t.last_is_auto as "lastIsAuto",
   t.inbound, t.auto_replies as "autoReplies", t.outbound, t.needs_reply as "needsReply", ${NEEDS_YOU_T} as "needsYou",
   t.open_intent as "openIntent", t.last_intent as "lastIntent", t.lead_stage as "leadStage", t.unread,
-  t.handled_at as "handledAt", t.needs_followup_at as "needsFollowupAt"`;
+  t.handled_at as "handledAt", t.needs_followup_at as "needsFollowupAt", t.new_person as "newPerson", split_part(t.session_phone, ':', 1) as "sessionPhone"`;
 
 export async function listWaThreads(f: WaInboxFilters, limit = 60): Promise<WaThreadRow[]> {
   const p = new Params();
@@ -182,6 +192,8 @@ export interface WaThreadContext {
   handledAt: Date | null;
   needsFollowupAt: Date | null;
   sessionStatus: string | null;
+  /** You marked them "not a lead". */
+  notLead: boolean;
 }
 
 export async function waThreadContext(session: string, chatId: string): Promise<WaThreadContext | null> {
@@ -191,7 +203,8 @@ export async function waThreadContext(session: string, chatId: string): Promise<
             ($1 like '%@lid' and ct.phone is null) as "hiddenNumber",
             l.id as "leadId", l.name as "leadName", ct.name as "contactName", cp.slug as "campaignSlug", cp.name as "campaignName",
             l.city, l.category, l.status as "leadStatus", ${STAGE_SQL} as "leadStage", l.phone as "leadPhone", l.email_norm as "leadEmail",
-            wt.handled_at as "handledAt", wt.needs_followup_at as "needsFollowupAt", ws.status as "sessionStatus"
+            wt.handled_at as "handledAt", wt.needs_followup_at as "needsFollowupAt", ws.status as "sessionStatus",
+            exists (select 1 from wa_not_leads n where n.chat_id = $1) as "notLead"
        from (select 1) x
        left join wa_contacts ct on ct.chat_id = $1
        left join wa_sessions ws on ws.name = $2

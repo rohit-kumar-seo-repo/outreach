@@ -2,6 +2,7 @@
 import { q } from '../db';
 import { env } from '../env';
 import { STAGE_SQL, OPEN_STAGES } from '../crm/stages';
+import { wroteFirstSql } from './first-contact';
 
 export interface CampaignNumbers {
   slug: string;
@@ -31,7 +32,7 @@ export async function campaignNumbers(): Promise<CampaignNumbers[]> {
                 count(*) filter (where l.sends_accepted > 0)::int as contacted,
                 count(*) filter (where l.present_in_source and l.status in ('ready', 'queued', 'awaiting_approval', 'needs_draft', 'failed'))::int as remaining
            from leads l where l.campaign_id = c.id) l on true
-      where c.channel = 'whatsapp'
+      where c.channel = 'whatsapp' and not ${wroteFirstSql('c')}
       order by c.name`,
     [env.timezone, OPEN_STAGES],
   );

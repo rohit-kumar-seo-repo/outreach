@@ -6,6 +6,7 @@ import { Card, EmptyState, fmt, Notice, RateCell, Tip } from '@/components/ui';
 import { campaignStats } from '@/lib/metrics/campaigns';
 import { parseRange, scoreboard } from '@/lib/metrics/scoreboard';
 import { addDays, formatDate, localDate } from '@/lib/time';
+import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
 
 export const metadata = { title: 'Results' };
 
@@ -22,7 +23,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const range = parseRange(sp.range);
   const [stats, board] = await Promise.all([campaignStats(period === 'all' ? {} : { from: addDays(today, -(Number(period) - 1)), to: today }), scoreboard(range)]);
   const email = stats.filter((s) => s.channel === 'email');
-  const wa = stats.filter((s) => s.channel === 'whatsapp');
+  const wa = stats.filter((s) => s.channel === 'whatsapp' && s.slug !== WROTE_FIRST);
   const best = [...stats].filter((s) => s.contacted >= 10).sort((a, b) => b.repliedLeads / b.contacted - a.repliedLeads / a.contacted)[0];
   // Business results beat replies: rank by meetings booked, then wins, when any are recorded.
   const bestResults = [...stats].filter((s) => s.meetingLeads + s.wonLeads > 0).sort((a, b) => b.wonLeads - a.wonLeads || b.meetingLeads - a.meetingLeads)[0];

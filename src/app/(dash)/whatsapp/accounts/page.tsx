@@ -1,15 +1,17 @@
 import { Card, Notice, PageHeader, Pill } from '@/components/ui';
+import { NewPeopleSwitch } from '@/components/whatsapp/NewPerson';
 import { SessionActions, AddAccountForm } from '@/components/whatsapp/SessionControls';
 import { wahaConfigured, sessionLiveDetail } from '@/lib/whatsapp/accounts';
 import { waAccounts } from '@/lib/metrics/whatsapp';
 import { formatPhone } from '@/lib/normalize';
 import { relativeTime } from '@/lib/time';
+import { newPeopleOff } from '@/lib/whatsapp/new-people';
 
 export const metadata = { title: 'WhatsApp accounts' };
 
 export default async function WaAccountsPage() {
   const configured = wahaConfigured();
-  const accounts = await waAccounts();
+  const [accounts, off] = await Promise.all([waAccounts(), newPeopleOff()]);
   const live = configured ? await Promise.all(accounts.map((a) => sessionLiveDetail(a.name))) : [];
 
   return (
@@ -49,7 +51,7 @@ export default async function WaAccountsPage() {
                     ) : detail?.webhooks.length ? (
                       <span title={detail.webhooks.map((w) => w.url).join(', ')}>{detail.webhooks.length} configured</span>
                     ) : (
-                      <span className="text-warn">None — inbound messages will not arrive here in real time</span>
+                      <span className="text-ink-2">None. Not needed: the app listens by itself</span>
                     )}
                   </dd>
                 </div>
@@ -58,6 +60,7 @@ export default async function WaAccountsPage() {
                   <dd className="text-right">{a.campaigns.length ? a.campaigns.map((c) => c.name).join(', ') : '—'}</dd>
                 </div>
               </dl>
+              <NewPeopleSwitch session={a.name} on={!off.includes(a.name)} />
               {configured && (
                 <div className="mt-3 border-t border-line pt-3">
                   <SessionActions name={a.name} status={a.status} canRemove={a.campaigns.length === 0} />

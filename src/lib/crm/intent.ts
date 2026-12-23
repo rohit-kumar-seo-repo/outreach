@@ -54,11 +54,13 @@ export function emailIntentSql(a: string): string {
     when ${a}.sentiment = 'neutral' then 'other' else coalesce(${a}.intent, 'other') end)`;
 }
 
-/** SQL: effective intent of an inbound WhatsApp message. */
+/** SQL: effective intent of an inbound WhatsApp message. A bare "Hi" from somebody who wrote first is them starting a conversation. */
 export function waIntentSql(a: string): string {
   return `(case when ${a}.sentiment = 'positive' then 'interested' when ${a}.sentiment = 'not_interested' then 'not_interested'
     when ${a}.sentiment = 'unsubscribe' then 'unsubscribe' when ${a}.is_auto then 'auto'
-    when ${a}.is_confirm and coalesce(${a}.intent, 'other') in ${NEEDS_YOU_SQL} then 'ack' else coalesce(${a}.intent, 'other') end)`;
+    when ${a}.is_confirm and coalesce(${a}.intent, 'other') in ${NEEDS_YOU_SQL} then 'ack'
+    when ${a}.intent = 'greeting' and ${a}.campaign_id = (select id from campaigns where config->>'wroteFirst' = 'true' limit 1) then 'other'
+    else coalesce(${a}.intent, 'other') end)`;
 }
 
 export const NEEDS_YOU_SQL = `(${NEEDS_YOU.map((i) => `'${i}'`).join(', ')})`;

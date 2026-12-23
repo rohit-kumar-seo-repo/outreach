@@ -6,6 +6,7 @@ import { HttpError } from './http';
 import { extractFromExecution, senderNodesIn, type N8nExecution, type RunData } from './n8n-extract';
 import { recordSendAttempt } from './record';
 import { finishRun, markSource, startRun } from './runs';
+import { keepNewPerson, leadByHiddenId, leadByPhone } from '../whatsapp/new-people';
 import { phoneFromJid, recordWaMessage } from './wa-store';
 
 const FINAL = new Set(['success', 'error', 'crashed', 'canceled']);
@@ -86,19 +87,25 @@ async function processWahaInbound(exec: N8nExecution, nodeName: string): Promise
         phoneFromJid(chatId) ??
         [key.remoteJidAlt, key.senderPn, info.SenderAlt, info.RecipientAlt, info.ChatAlt, payload.fromAlt, payload.toAlt].map(phoneFromJid).find((x) => x) ??
         null;
+      const body = typeof j.body === 'string' ? j.body : typeof payload.body === 'string' ? payload.body : null;
+      const known = (phone ? await leadByPhone(phone) : null) ?? (chatId.endsWith('@lid') ? await leadByHiddenId(chatId) : null);
+      const session = String(j.session ?? raw.session ?? 'unknown');
+      if (!known && !(await keepNewPerson({ session, chatId: phone ? `${phone}@c.us` : chatId, hiddenId: chatId.endsWith('@lid') ? chatId : null, fromMe, body, hasMedia: payload.hasMedia === true, message: data.message ?? data.Message }))) continue;
       const contactName = fromMe ? null : [data.verifiedBizName, data.pushName, info.PushName, info.VerifiedName].find((x) => typeof x === 'string' && x.trim());
       await recordWaMessage({
         phone,
         contactName: typeof contactName === 'string' ? contactName : null,
-        session: String(j.session ?? raw.session ?? 'unknown'),
+        session,
         messageId: id,
         chatId,
         fromMe,
-        body: typeof j.body === 'string' ? j.body : typeof payload.body === 'string' ? payload.body : null,
+        body,
         hasMedia: payload.hasMedia === true,
         ack: typeof payload.ack === 'number' ? payload.ack : null,
         sentAt: Number.isFinite(ts) ? new Date(ts * 1000) : new Date(exec.startedAt ?? Date.now()),
         source: 'n8n_webhook',
+        leadId: known,
+        newPerson: !known,
       });
       n++;
     }

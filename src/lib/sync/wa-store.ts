@@ -14,6 +14,10 @@ export interface WaMessageInput {
   phone?: string | null;
   /** The other side's WhatsApp profile / verified business name (inbound messages only). */
   contactName?: string | null;
+  /** The lead behind the number, when already known. A WhatsApp lead of this account still goes first. */
+  leadId?: number | null;
+  /** From somebody the app does not know (see src/lib/whatsapp/new-people.ts). */
+  newPerson?: boolean;
 }
 
 /** "919871530594@s.whatsapp.net", "919871530594:12@c.us" → "919871530594"; privacy IDs and groups → null. */
@@ -55,20 +59,21 @@ export async function recordWaMessage(m: WaMessageInput): Promise<void> {
   }
   const digits = chatId.endsWith('@c.us') ? chatId.replace(/@c\.us$/, '') : null;
   await q(
-    `insert into wa_messages (session, message_id, chat_id, from_me, body, has_media, ack, sent_at, source, lead_id, campaign_id)
-     select $1,$2,$3,$4,$5,$6,$7,$8,$9, l.id, l.campaign_id
+    `insert into wa_messages (session, message_id, chat_id, from_me, body, has_media, ack, sent_at, source, lead_id, campaign_id, new_person)
+     select $1,$2,$3,$4,$5,$6,$7,$8,$9, l.id, l.campaign_id, $12
        from (select 1) x
        left join lateral (
          select l.id, l.campaign_id from leads l join campaigns c on c.id = l.campaign_id
-          where c.channel = 'whatsapp' and (l.wa_chat_id = $3 or ($10::text is not null and l.phone_norm = $10))
-          order by (c.config->>'waSession' = $1) desc nulls last, (l.wa_chat_id = $3) desc, l.is_duplicate, l.id limit 1) l on true
+          where l.id = $11::bigint or (c.channel = 'whatsapp' and (l.wa_chat_id = $3 or ($10::text is not null and l.phone_norm = $10)))
+          order by coalesce(l.id = $11::bigint and c.channel <> 'whatsapp', false) desc, (c.config->>'waSession' = $1) desc nulls last,
+                   (l.wa_chat_id = $3) desc nulls last, l.is_duplicate, l.id limit 1) l on true
      on conflict (session, message_id) do update set
        chat_id = excluded.chat_id,
        ack = greatest(wa_messages.ack, excluded.ack),
        body = coalesce(wa_messages.body, excluded.body),
        lead_id = coalesce(wa_messages.lead_id, excluded.lead_id),
        campaign_id = coalesce(wa_messages.campaign_id, excluded.campaign_id)`,
-    [m.session, m.messageId, chatId, m.fromMe, m.body?.slice(0, 5000) ?? null, m.hasMedia, m.ack, m.sentAt, m.source, digits],
+    [m.session, m.messageId, chatId, m.fromMe, m.body?.slice(0, 5000) ?? null, m.hasMedia, m.ack, m.sentAt, m.source, digits, m.leadId ?? null, m.newPerson ?? false],
   );
 }
 
@@ -95,6 +100,11 @@ export async function reconcileWhatsApp(): Promise<void> {
   await q(
     `update wa_messages w set chat_id = c.phone || '@c.us'
        from wa_contacts c where w.chat_id = c.chat_id and c.chat_id like '%@lid' and c.phone is not null`,
+  );
+  // A lead saved while their number was hidden: now it can be called.
+  await q(
+    `update leads l set phone = coalesce(l.phone, '+' || c.phone), phone_norm = coalesce(l.phone_norm, c.phone), wa_chat_id = c.phone || '@c.us'
+       from wa_contacts c where l.wa_chat_id = c.chat_id and c.chat_id like '%@lid' and c.phone is not null`,
   );
   await q(
     `update wa_messages w set lead_id = x.lead_id, campaign_id = x.campaign_id

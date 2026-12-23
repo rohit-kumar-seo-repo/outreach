@@ -1,10 +1,11 @@
-// WAHA (WhatsApp HTTP API) — read-only sync. Only chats that belong to outreach leads are
-// pulled, so personal WhatsApp conversations never enter the dashboard.
+// WAHA (WhatsApp HTTP API) — read-only sync. Only chats that belong to leads are pulled: people you
+// contacted, and people who wrote first once they are a lead. No other conversation is ever read here.
 import { env } from '../env';
 import { q } from '../db';
 import { recordIntegrationError, resolveIntegrationErrors } from '../errors';
 import { fetchJson } from './http';
 import { finishRun, markSource, startRun } from './runs';
+import { wroteFirstSql } from '../whatsapp/first-contact';
 import { phoneFromJid, recordWaMessage, rememberContact } from './wa-store';
 
 export interface WahaSession {
@@ -81,6 +82,30 @@ async function resolveHiddenNumbers(live: Set<string>): Promise<void> {
   }
 }
 
+/**
+ * Reads the latest messages of one lead's chat into the store. `typedOnly`: your side counts only when a person typed
+ * it, for numbers where an automation may answer.
+ */
+export async function pullChat(session: string, chat: string, typedOnly = true): Promise<number> {
+  const url = `${env.wahaBaseUrl}/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`;
+  const msgs = await fetchJson<WahaMessage[]>(url, { headers: headers(), ...(typedOnly ? { retries: 0, timeoutMs: 10_000 } : {}) });
+  for (const m of msgs) {
+    if (typedOnly && m.fromMe && m.source === 'api') continue;
+    await recordWaMessage({
+      session,
+      messageId: m.id,
+      chatId: chat,
+      fromMe: m.fromMe,
+      body: m.body ?? null,
+      hasMedia: !!m.hasMedia,
+      ack: typeof m.ack === 'number' ? m.ack : null,
+      sentAt: new Date(m.timestamp * 1000),
+      source: 'waha_api',
+    });
+  }
+  return msgs.length;
+}
+
 export async function syncWaha(): Promise<void> {
   const runId = await startRun('waha', 'waha');
   if (!wahaConfigured()) {
@@ -101,34 +126,24 @@ export async function syncWaha(): Promise<void> {
       );
     }
     // Chats worth syncing: every WhatsApp lead that has been contacted or has a chat id,
-    // limited to the session its campaign sends from.
-    const chats = await q<{ chat: string; session: string }>(
-      `select distinct l.wa_chat_id as chat, c.config->>'waSession' as session
+    // limited to the session its campaign sends from; and leads who wrote to you, on the number they wrote to.
+    const chats = await q<{ chat: string; session: string; typedOnly: boolean }>(
+      `select distinct l.wa_chat_id as chat, c.config->>'waSession' as session, false as "typedOnly"
          from leads l join campaigns c on c.id = l.campaign_id
         where c.channel = 'whatsapp' and l.wa_chat_id is not null and c.config->>'waSession' is not null
-          and (l.sends_accepted > 0 or exists (select 1 from send_attempts sa where sa.lead_id = l.id))`,
+          and (l.sends_accepted > 0 or exists (select 1 from send_attempts sa where sa.lead_id = l.id))
+       union
+       select distinct w.chat_id, w.session, true
+         from wa_messages w join leads l on l.id = w.lead_id join campaigns c on c.id = l.campaign_id
+        where (c.channel <> 'whatsapp' or ${wroteFirstSql('c')}) and w.chat_id like '%@c.us' and w.sent_at > now() - interval '30 days'`,
     );
     const live = new Set(sessions.filter((s) => s.status === 'WORKING').map((s) => s.name));
-    for (const { chat, session } of chats) {
+    for (const { chat, session, typedOnly } of chats) {
       if (!live.has(session)) continue;
-      const url = `${env.wahaBaseUrl}/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`;
       try {
-        const msgs = await fetchJson<WahaMessage[]>(url, { headers: headers() });
-        for (const m of msgs) {
-          seen++;
-          await recordWaMessage({
-            session,
-            messageId: m.id,
-            chatId: chat,
-            fromMe: m.fromMe,
-            body: m.body ?? null,
-            hasMedia: !!m.hasMedia,
-            ack: typeof m.ack === 'number' ? m.ack : null,
-            sentAt: new Date(m.timestamp * 1000),
-            source: 'waha_api',
-          });
-          written++;
-        }
+        const n = await pullChat(session, chat, typedOnly);
+        seen += n;
+        written += n;
       } catch (err) {
         await recordIntegrationError('waha', `Reading chat history failed for one chat in session ${session}: ${(err as Error).message}`, {}, 'warning');
       }

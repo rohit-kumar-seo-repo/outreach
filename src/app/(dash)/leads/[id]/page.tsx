@@ -30,6 +30,8 @@ import { one } from '@/lib/db';
 import { leadWorkspace, type TimelineItem } from '@/lib/crm/queries';
 import { CALL_OUTCOMES, STAGE_META, isStage } from '@/lib/crm/stages';
 import { formatDate, formatDateTime } from '@/lib/time';
+import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
+import { LeadIsNotALead } from '@/components/whatsapp/NewPerson';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
@@ -145,7 +147,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   if (!w) notFound();
   const l = present(w.card);
   const name = l.name || l.email || l.links.phoneLabel || `Lead #${l.id}`;
-  const waHref = l.channel === 'whatsapp' && w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null;
+  const waHref = w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null;
   const emailHref = w.latestThread ? `/inbox?thread=${encodeURIComponent(w.latestThread)}` : null;
   const replyHref = l.replyChannel === 'whatsapp' ? (w.waChat ? `/whatsapp/inbox?chat=${encodeURIComponent(w.waChat.chatId)}&session=${encodeURIComponent(w.waChat.session)}` : null) : emailHref;
   const inboundLatest = l.replyChannel === 'website' || l.replyChannel === 'booking' || l.replyChannel === 'radar';
@@ -171,7 +173,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <Avatar name={name} stage={l.stage} size={56} />
             <div className="min-w-0 flex-1">
               <h1 className="text-[21px] font-bold leading-tight tracking-tight text-ink sm:text-[24px] [overflow-wrap:anywhere]">{name}</h1>
-              <p className="mt-0.5 text-[13px] text-ink-3">{[l.category, l.city, w.country].filter(Boolean).join(' · ') || '—'}</p>
+              {(l.category || l.city || w.country) && <p className="mt-0.5 text-[13px] text-ink-3">{[l.category, l.city, w.country].filter(Boolean).join(' · ')}</p>}
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <StageBadge stage={l.stage} />
                 <AttentionBadge attention={l.attention} lane={l.lane} label={l.attentionLabel} />
@@ -390,6 +392,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 {!w.presentInSource && <p className="mt-2 text-[12px] text-warn">This row is no longer in the sheet; its history is kept.</p>}
               </Panel>
             </Fold>
+          )}
+          {l.campaignSlug === WROTE_FIRST && (
+            <Panel>
+              <LeadIsNotALead leadId={l.id} name={name} />
+            </Panel>
           )}
         </aside>
       </div>

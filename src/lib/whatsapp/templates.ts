@@ -3,6 +3,7 @@
 // than ever sending a broken "{{firstName}}" to a real number.
 import { one, q } from '../db';
 import { formatPhone } from '../normalize';
+import { wroteFirstSql } from './first-contact';
 
 // A few convenience aliases on top of whatever columns your sheets actually have. "name" is kept
 // distinct from "business" (both currently read the Name column) so a template reads naturally
@@ -121,7 +122,7 @@ export async function sampleLead(): Promise<TemplateLeadSample | null> {
   // reference was ambiguous and made this (and every page that calls it) throw.
   return one<TemplateLeadSample>(
     `select l.name, l.city, l.category, l.phone, l.raw from leads l join campaigns c on c.id = l.campaign_id
-      where c.channel = 'whatsapp' and l.name is not null order by l.id desc limit 1`,
+      where c.channel = 'whatsapp' and l.name is not null and not ${wroteFirstSql('c')} order by l.id desc limit 1`,
   );
 }
 

@@ -1,21 +1,26 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, BarChart3, Bell, Check, Coffee, ListChecks, PartyPopper, Phone, Sun, Trophy, Zap } from 'lucide-react';
+import { Activity, ArrowRight, BarChart3, Bell, Check, Coffee, ListChecks, PartyPopper, Phone, Sun, Trophy, UserPlus, Zap } from 'lucide-react';
+import { DismissableItem } from '@/components/crm/FocusActions';
 import { LeadList } from '@/components/crm/LeadList';
 import { ChannelIcon, HealthPill, Scoreboard } from '@/components/crm/Scoreboard';
 import { AnimatedNumber, Reveal } from '@/components/motion';
 import { AlertsBanner } from '@/components/PhoneAlerts';
 import { Fold } from '@/components/ui';
+import { NewPersonButtons } from '@/components/whatsapp/NewPerson';
 import { COLD_DAYS, LANE_META, type Lane } from '@/lib/crm/attention';
 import { greeting, longToday, money, presentAll } from '@/lib/crm/present';
 import { todayData, type LeadCard } from '@/lib/crm/queries';
 import { OPEN_STAGES, STAGE_META } from '@/lib/crm/stages';
 import { parseRange, scoreboard, sourceStates, type SourceState } from '@/lib/metrics/scoreboard';
 import { vapidKeys } from '@/lib/push/send';
+import { formatPhone } from '@/lib/normalize';
 import { relativeTime } from '@/lib/time';
+import { newPeople, type NewPerson } from '@/lib/whatsapp/new-people';
 
 export const metadata = { title: 'Today' };
 
 const FINISHED_RECENTLY_MS = 14 * 86400_000;
+const NEW_PEOPLE_SHOWN = 3;
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
@@ -119,6 +124,55 @@ function LaneSection({ lane, leads, total, delay }: { lane: Lane; leads: LeadCar
   );
 }
 
+/** Somebody nobody knows yet wrote on WhatsApp: one question, two answers. Tapping the card opens the chat. */
+function NewPeopleSection({ people, total }: { people: NewPerson[]; total: number }) {
+  if (people.length === 0) return null;
+  return (
+    <Reveal as="section" className="mt-6" delay={0.055}>
+      <div className="mb-3 flex items-center gap-3">
+        <span className="icon-grad attn-call">
+          <UserPlus size={16} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="flex items-center gap-2 text-[16.5px] font-semibold tracking-tight text-ink">
+            New on WhatsApp
+            <span className="rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-ink-2 ring-1 ring-line tabular">{total}</span>
+          </h2>
+          <p className="text-[12.5px] text-ink-3">They wrote to you first. Is it a lead?</p>
+        </div>
+        {total > people.length && (
+          <Link href="/whatsapp/inbox?view=new_people" className="flex min-h-10 shrink-0 items-center gap-1 text-[13px] font-medium text-brand hover:underline">
+            See all <ArrowRight size={14} aria-hidden />
+          </Link>
+        )}
+      </div>
+      <ul className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
+        {people.map((p) => {
+          const name = p.name ?? formatPhone(p.phone) ?? 'Someone new';
+          return (
+            <DismissableItem key={p.chatId} className="card relative overflow-hidden transition-shadow hover:shadow-[var(--shadow-pop)]">
+              <Link href={`/whatsapp/inbox?view=new_people&openChat=${encodeURIComponent(p.chatId)}&openSession=${encodeURIComponent(p.session)}`} className="absolute inset-0 z-0 rounded-[inherit]" aria-label={`Open the chat with ${name}`} />
+              <div className="pointer-events-none relative z-10 p-3.5 sm:p-4">
+                <div className="flex items-baseline gap-2">
+                  <span className="min-w-0 truncate text-[15px] font-semibold text-ink">{name}</span>
+                  <span className="ml-auto shrink-0 text-[11.5px] text-ink-3">{relativeTime(p.lastAt)}</span>
+                </div>
+                <div className="truncate text-[12.5px] text-ink-3">
+                  {[p.name ? formatPhone(p.phone) : null, p.toPhone ? `to your number …${p.toPhone.slice(-4)}` : null, p.messages > 1 ? `${p.messages} messages` : null].filter(Boolean).join(' · ')}
+                </div>
+                <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-snug text-ink-2">{p.body ? <>&ldquo;{p.body}&rdquo;</> : 'Sent a voice note, picture or file'}</p>
+                <div className="mt-3">
+                  <NewPersonButtons session={p.session} chatId={p.chatId} name={name} />
+                </div>
+              </div>
+            </DismissableItem>
+          );
+        })}
+      </ul>
+    </Reveal>
+  );
+}
+
 /** Sources that stopped sending while leads are still waiting, or just ran out of leads. */
 function sourceIssues(states: SourceState[]): SourceState[] {
   const now = Date.now();
@@ -156,7 +210,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const tab = sp.tab === 'results' ? 'results' : 'todo';
   const range = parseRange(sp.range);
-  const [d, board, states, keys] = await Promise.all([todayData(), tab === 'results' ? scoreboard(range) : null, tab === 'todo' ? sourceStates() : null, vapidKeys()]);
+  const [d, board, states, keys, people] = await Promise.all([
+    todayData(),
+    tab === 'results' ? scoreboard(range) : null,
+    tab === 'todo' ? sourceStates() : null,
+    vapidKeys(),
+    tab === 'todo' ? newPeople(NEW_PEOPLE_SHOWN) : { rows: [], total: 0 },
+  ]);
+  const newPeopleSection = <NewPeopleSection people={people.rows} total={people.total} />;
   const fc = d.focusCounts;
   const won = money(d.wonThisMonth.value, d.wonThisMonth.currency);
   const todo = fc.now + fc.today;
@@ -227,7 +288,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {tab === 'todo' ? (
         <>
-          {fc.total === 0 ? (
+          {fc.total === 0 && people.total > 0 ? (
+            newPeopleSection
+          ) : fc.total === 0 ? (
             <Reveal className="mt-6" delay={0.05}>
               <div className="card flex flex-col items-center px-6 py-10 text-center">
                 <span className="icon-grad attn-call !h-12 !w-12 !rounded-2xl">
@@ -258,6 +321,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </Reveal>
               )}
               <LaneSection lane="now" leads={d.lanes.now} total={fc.now} delay={0.04} />
+              {newPeopleSection}
               <LaneSection lane="today" leads={d.lanes.today} total={fc.today} delay={0.07} />
               {/* No rush, so it stays closed while somebody is waiting. */}
               {todo > 0 && fc.free > 0 ? (

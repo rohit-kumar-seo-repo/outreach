@@ -1,5 +1,6 @@
 // Which leads buzz the phone, and when. Rules (docs/ALERTS.md):
-//   - a lead to answer now (website form, anyone asking for a call, a yes to a WhatsApp pitch) buzzes once, right away;
+//   - a lead to answer now (website form, anyone asking for a call, a yes to a WhatsApp pitch, somebody new asking about
+//     your work on WhatsApp) buzzes once, right away, unless you already opened it;
 //   - if you have not opened it 15 minutes later, it buzzes one more time, then never again;
 //   - a newly booked call buzzes once, and again shortly before it starts;
 //   - in quiet hours nothing buzzes except a booked call about to start; the rest arrives as one message after.
@@ -11,6 +12,7 @@ import { CALL_SOON_MINUTES, laneSql, todoCountSql } from '@/lib/crm/attention';
 import { one, q, withAdvisoryLock } from '@/lib/db';
 import { env } from '@/lib/env';
 import { morningMessage } from './morning';
+import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
 import { ownWhatsApp, sendToMe } from './own-whatsapp';
 import { deviceCount, sendPush } from './send';
 import { isQuiet, pushSettings, type PushSettings } from './settings';
@@ -49,13 +51,18 @@ async function add(now: Date, key: string, kind: 'lead' | 'booked' | 'starting',
 
 /** Notes every event that deserves a buzz. Each has its own key, so running this again adds nothing. */
 async function collect(now: Date): Promise<void> {
-  const leads = await q<{ id: number; name: string | null; at: Date; category: string | null; form: { source: string; title: string | null; body: string | null } | null; intent: string | null; campaign: string; slug: string; said: string | null }>(
+  const leads = await q<{ id: number; name: string | null; at: Date; category: string | null; form: { source: string; title: string | null; body: string | null } | null; intent: string | null; campaign: string; slug: string; said: string | null; onOwnNumber: boolean }>(
     `select l.id, l.name, l.needs_reply_at as at, l.category, l.reply_intent as intent, c.name as campaign, c.slug,
             (select w.body from wa_messages w where w.lead_id = l.id and not w.from_me and w.sent_at = l.needs_reply_at limit 1) as said,
+            -- they wrote to the very number your copies go to: that phone has the message already
+            exists (select 1 from wa_messages w join wa_sessions s on s.name = w.session
+                     where w.lead_id = l.id and not w.from_me and w.sent_at = l.needs_reply_at
+                       and split_part(s.phone, ':', 1) || '@c.us' = (select value->>'chatId' from app_state where key = 'own_whatsapp')) as "onOwnNumber",
             (select json_build_object('source', i.source, 'title', i.title, 'body', i.body) from inbound_messages i
               where i.lead_id = l.id and i.kind = 'form' and i.needs_you and i.received_at >= l.needs_reply_at order by i.received_at desc limit 1) as form
        from leads l join campaigns c on c.id = l.campaign_id
       where l.needs_reply_at > $1::timestamptz - interval '${STALE_HOURS} hours' and l.last_reply_at is not null and ${laneSql()} = 'now'
+        and (l.seen_at is null or l.seen_at < l.needs_reply_at)
         -- a form sent in two steps, or a second message minutes later, is still the same buzz
         and not exists (select 1 from lead_alerts a where a.lead_id = l.id and a.kind = 'lead' and a.closed is null and a.created_at > $1::timestamptz - interval '30 minutes')`,
     [now],
@@ -63,9 +70,9 @@ async function collect(now: Date): Promise<void> {
   for (const l of leads) {
     const who = l.name ?? 'Someone';
     const wantsCall = l.intent === 'callback';
-    const covered = (l.form ? FORMS_ALREADY_ON_WHATSAPP.includes(l.form.source) : CAMPAIGNS_ALREADY_ON_WHATSAPP.includes(l.slug)) ? 'skipped' : null;
+    const covered = l.onOwnNumber || (l.form ? FORMS_ALREADY_ON_WHATSAPP.includes(l.form.source) : CAMPAIGNS_ALREADY_ON_WHATSAPP.includes(l.slug)) ? 'skipped' : null;
     if (l.form) await add(now, `lead:${l.id}:${l.at.getTime()}`, 'lead', l.id, wantsCall ? `Website lead, wants a call: ${who}` : `New website lead: ${who}`, [l.form.body ? `“${clip(l.form.body.replace(/\s+/g, ' '), 140)}”` : l.form.title ? `Wants: ${l.form.title}` : '', l.form.source].filter(Boolean).join(' · '), covered);
-    else await add(now, `lead:${l.id}:${l.at.getTime()}`, 'lead', l.id, `${wantsCall ? 'Asked for a call' : 'Said yes'}: ${who}`, [l.said ? `“${clip(l.said.replace(/\s+/g, ' '), 120)}”` : '', l.campaign].filter(Boolean).join(' · '), covered);
+    else await add(now, `lead:${l.id}:${l.at.getTime()}`, 'lead', l.id, `${wantsCall ? 'Asked for a call' : l.slug === WROTE_FIRST ? 'Wrote to you on WhatsApp' : 'Said yes'}: ${who}`, [l.said ? `“${clip(l.said.replace(/\s+/g, ' '), 120)}”` : '', l.slug === WROTE_FIRST && !wantsCall ? '' : l.campaign].filter(Boolean).join(' · '), covered);
   }
   const calls = await q<{ ext: string; leadId: number; name: string | null; title: string | null; startsAt: Date; bookedAt: Date }>(
     `select i.ext_id as ext, i.lead_id as "leadId", l.name, i.title, i.starts_at as "startsAt", i.received_at as "bookedAt"

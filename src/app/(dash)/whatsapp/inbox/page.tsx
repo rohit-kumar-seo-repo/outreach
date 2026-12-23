@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
-import { ArrowLeft, Bot, CheckCheck, ExternalLink, Filter, MessageCircle, Phone, Sparkles, UserRound } from 'lucide-react';
-import { markWaHandled } from '@/app/actions/whatsapp';
+import { ArrowLeft, Bot, CheckCheck, ExternalLink, MessageCircle, Phone, Sparkles, UserPlus, UserRound } from 'lucide-react';
+import { markWaHandled, showPersonAgain } from '@/app/actions/whatsapp';
 import { IntentAvatar, IntentBadge, StageBadge } from '@/components/crm/LeadBits';
+import { NewPersonButtons } from '@/components/whatsapp/NewPerson';
 import { WaClassifyMenu } from '@/components/whatsapp/WaClassifyMenu';
 import { WaInboxFilters } from '@/components/whatsapp/WaInboxFilters';
 import { WaOpenEffects } from '@/components/whatsapp/WaOpenEffects';
@@ -17,9 +18,10 @@ import { listWaThreads, waInboxCounts, waThreadContext, waThreadMessages, WA_VIE
 
 export const metadata = { title: 'WhatsApp inbox' };
 
-const VIEW_LABELS: Record<WaView, string> = { needs_you: 'Needs you', screened: 'Screened out', unread: 'Unread', all: 'All chats', auto_replies: 'Auto-replies' };
+const VIEW_LABELS: Record<WaView, string> = { needs_you: 'Needs you', new_people: 'New', screened: 'Screened out', unread: 'Unread', all: 'All chats', auto_replies: 'Auto-replies' };
 const VIEW_HELP: Partial<Record<WaView, string>> = {
   needs_you: 'Interested, questions, call requests and anything worth reading. "No", greetings, "thanks" and auto-greetings go to Screened out.',
+  new_people: 'They wrote to you first. Open a chat and say if it is a lead. Tapped wrong? Bring them back under More.',
   screened: 'Waiting chats that do not need you: "no", stop, a bare greeting, "thanks" or an automatic greeting. Glance through in case one was mis-sorted.',
 };
 
@@ -64,6 +66,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
   const openThread = openChat && openSession ? threads.find((t) => t.chatId === openChat && t.session === openSession) : undefined;
   const sessionOk = sessions.find((s) => s.name === openSession)?.status === 'WORKING';
   const lastInbound = [...messages].reverse().find((m) => !m.fromMe);
+  const asking = !!context && !context.leadId && !!lastInbound;
   const title = context ? chatTitle({ leadName: context.leadName, contactName: context.contactName, phone: context.phone }) : '';
 
   function hrefFor(patch: Record<string, string | undefined>): string {
@@ -86,18 +89,17 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
       {/* Chat list */}
       <section className={`${openChat ? 'hidden lg:flex' : 'flex'} min-h-0 w-full flex-col border-line lg:w-[380px] lg:shrink-0 lg:border-r`} aria-label="Chats">
         <div className="space-y-3 border-b border-line p-4">
-          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1" role="navigation" aria-label="Views">
-            {(['needs_you', 'screened'] as WaView[]).map((v) => (
+          <div className="grid grid-cols-[1.15fr_0.8fr_1.25fr] gap-1 rounded-2xl bg-slate-100 p-1" role="navigation" aria-label="Views">
+            {(['needs_you', 'new_people', 'screened'] as WaView[]).map((v) => (
               <Link
                 key={v}
                 href={hrefFor({ view: v === 'needs_you' ? undefined : v, openChat: undefined, openSession: undefined })}
                 aria-current={view === v ? 'page' : undefined}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold ${view === v ? 'bg-white text-ink shadow-sm' : 'text-ink-2'}`}
+                className={`flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1 text-[13px] font-semibold ${view === v ? 'bg-white text-ink shadow-sm' : 'text-ink-2'}`}
               >
-                {v === 'needs_you' ? <Sparkles size={14} className="text-[#128c7e]" aria-hidden /> : <Filter size={14} aria-hidden />}
                 {VIEW_LABELS[v]}
                 {counts[v] > 0 && (
-                  <span className={`rounded-full px-1.5 text-[11px] leading-[18px] tabular ${v === 'needs_you' ? 'bg-[#128c7e] text-white' : 'bg-slate-200 text-ink-2'}`}>{counts[v]}</span>
+                  <span className={`rounded-full px-1.5 text-[11px] leading-[18px] tabular ${v === 'needs_you' ? 'bg-[#128c7e] text-white' : v === 'new_people' ? 'bg-sky-600 text-white' : 'bg-slate-200 text-ink-2'}`}>{counts[v]}</span>
                 )}
               </Link>
             ))}
@@ -121,8 +123,8 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {threads.length === 0 ? (
-            <EmptyState icon={<Sparkles size={28} className="text-[#25d366]" aria-hidden />} title={view === 'needs_you' ? 'You are all caught up' : 'Nothing here'}>
-              {view === 'needs_you' ? `No WhatsApp reply needs you right now.${counts.screened ? ` ${counts.screened} screened-out chat${counts.screened === 1 ? '' : 's'} under Screened out.` : ''}` : 'Try another view or filter.'}
+            <EmptyState icon={<Sparkles size={28} className="text-[#25d366]" aria-hidden />} title={view === 'needs_you' ? 'You are all caught up' : view === 'new_people' ? 'Nobody new' : 'Nothing here'}>
+              {view === 'needs_you' ? `No WhatsApp reply needs you right now.${counts.screened ? ` ${counts.screened} screened-out chat${counts.screened === 1 ? '' : 's'} under Screened out.` : ''}` : view === 'new_people' ? 'When somebody writes to you first on WhatsApp, the chat shows here.' : 'Try another view or filter.'}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-line/70">
@@ -150,9 +152,20 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                           {t.unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#25d366]" aria-label="Unread" />}
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <IntentBadge intent={intent} />
-                          {isStage(t.leadStage) && <StageBadge stage={t.leadStage} />}
-                          <span className="truncate text-[11px] text-ink-3">{t.campaignName ?? 'No lead match'} · {t.session}</span>
+                          {t.newPerson ? (
+                            <>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11.5px] font-medium text-sky-700 ring-1 ring-inset ring-sky-200">
+                                <UserPlus size={12} aria-hidden /> New person
+                              </span>
+                              {t.sessionPhone && <span className="truncate text-[11px] text-ink-3">to your number …{t.sessionPhone.slice(-4)}</span>}
+                            </>
+                          ) : (
+                            <>
+                              <IntentBadge intent={intent} />
+                              {isStage(t.leadStage) && <StageBadge stage={t.leadStage} />}
+                              <span className="truncate text-[11px] text-ink-3">{t.campaignName ?? 'No lead match'} · {t.session}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </Link>
@@ -208,9 +221,28 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                 </a>
               )}
             </header>
+            {asking && (
+              <div className="flex flex-col gap-2 border-b border-sky-100 bg-sky-50/80 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                <p className="text-[13.5px] font-medium text-ink">{context.notLead ? 'You said this is not a lead.' : 'They wrote to you first. Is it a lead?'}</p>
+                {context.notLead ? (
+                  <form action={showPersonAgain}>
+                    <input type="hidden" name="chatId" value={openChat} />
+                    <button type="submit" className="btn btn-sm">
+                      Show again
+                    </button>
+                  </form>
+                ) : (
+                  <NewPersonButtons session={openSession} chatId={openChat} name={title} inChat />
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2 text-[12px] sm:px-4">
-              <IntentBadge intent={lastInbound?.intent ?? null} />
-              <WaClassifyMenu session={openSession} chatId={openChat} />
+              {!asking && (
+                <>
+                  <IntentBadge intent={lastInbound?.intent ?? null} />
+                  <WaClassifyMenu session={openSession} chatId={openChat} />
+                </>
+              )}
               {context.phone && (
                 <a href={`https://wa.me/${context.phone}`} target="_blank" rel="noreferrer noopener" className="btn btn-sm" title="Open in your WhatsApp app">
                   <ExternalLink size={13} aria-hidden /> WhatsApp app

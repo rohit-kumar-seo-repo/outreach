@@ -189,7 +189,7 @@ d('a working day', () => {
     expect(err!.message).not.toContain('919000000099');
   });
 
-  it('a WhatsApp reply arrives live, personal chats are dropped, and a lost connection comes back', async () => {
+  it('a WhatsApp reply arrives live, somebody new waits for your answer, and a lost connection comes back', async () => {
     // A small stand-in for the WhatsApp server's /ws stream.
     const clients: Duplex[] = [];
     const signIns: URLSearchParams[] = [];
@@ -220,19 +220,23 @@ d('a working day', () => {
     try {
       await until(() => log.includes('whatsapp live: connected'));
       expect(Object.fromEntries(signIns[0])).toEqual({ session: '*', events: 'message.any', 'x-api-key': 'waha-test' });
-      push({ id: 'false_918888888888@c.us_PERSONAL1', timestamp: ts, from: '918888888888@c.us', fromMe: false, body: 'Dinner tonight?' });
+      push({ id: 'false_918888888888@c.us_PERSONAL1', timestamp: ts, from: '918888888888@c.us', fromMe: false, body: 'Dinner tonight?', _data: { pushName: 'Asha' } });
       push({ id: 'false_120363000000@g.us_GROUP12345_918888888888@c.us', timestamp: ts, fromMe: false, body: 'Group chat' });
       // The lead answers under a hidden number; the real one comes along in the raw part.
       push({ id: 'false_555000111222@lid_REPLY12345', timestamp: ts, from: '555000111222@lid', fromMe: false, body: 'Yes, please call me', _data: { key: { remoteJid: '555000111222@lid', remoteJidAlt: `${l.num}@s.whatsapp.net` } } });
       await until(() => phone.length > 0);
       expect(phone.map((m) => m.title)).toEqual(['Asked for a call: Sparkle']);
       const kept = await db.q<{ chat_id: string; body: string }>(`select chat_id, body from wa_messages where message_id like 'false%'`);
-      expect(kept).toEqual([{ chat_id: `${l.num}@c.us`, body: 'Yes, please call me' }]);
-      expect(await db.q(`select 1 from wa_contacts where phone = '918888888888'`)).toHaveLength(0);
+      // The group is dropped; somebody new is kept for "It's a lead" / "Not a lead", and does not buzz.
+      expect(kept.sort((a, b) => a.body.localeCompare(b.body))).toEqual([
+        { chat_id: '918888888888@c.us', body: 'Dinner tonight?' },
+        { chat_id: `${l.num}@c.us`, body: 'Yes, please call me' },
+      ]);
+      expect((await (await import('@/lib/whatsapp/new-people')).newPeople(5)).rows).toMatchObject([{ name: 'Asha', body: 'Dinner tonight?' }]);
       clients[0].destroy();
       await until(() => signIns.length === 2);
       expect(log).toContain('whatsapp live: receiving messages');
-      expect(log.join(' ')).not.toMatch(/waha-test|Dinner|call me|91\d{8}/);
+      expect(log.join(' ')).not.toMatch(/waha-test|Dinner|Asha|call me|91\d{8}/);
     } finally {
       await live.stop();
       clients.forEach((c) => c.destroy());

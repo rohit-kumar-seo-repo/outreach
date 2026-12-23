@@ -1,14 +1,17 @@
 // WhatsApp replies the moment they arrive. The WAHA server offers a live, read-only stream of messages; the worker
-// keeps one connection open and saves messages from people you contacted. Everything else that passes by (personal
-// chats, groups) is dropped unread: never stored, never logged. When the connection is down, the full sync (waha.ts,
-// every 15 minutes) still brings the replies.
+// keeps one connection open and saves messages from leads, and from new people who write to you first until you say
+// whether they are a lead (../whatsapp/new-people.ts has the rules). Groups, company notifications and everyone you
+// marked "not a lead" are dropped unread: never stored. Texts, names and numbers are never logged. When the connection
+// is down, the full sync (waha.ts, every 15 minutes) still brings the replies of leads.
 import { one, withAdvisoryLock } from '../db';
 import { env } from '../env';
 import { recordIntegrationError, resolveIntegrationErrors } from '../errors';
 import { runLeadAlerts } from '../push/alerts';
+import { asksAboutWork } from '../whatsapp/first-contact';
+import { isFresh, keepNewPerson, leadByHiddenId, leadByPhone, makeLead } from '../whatsapp/new-people';
 import { deriveLeads } from './derive';
 import { fetchJson } from './http';
-import { headers, wahaConfigured, type WahaMessage } from './waha';
+import { headers, pullChat, wahaConfigured, type WahaMessage } from './waha';
 import { phoneFromJid, recordWaMessage, rememberContact } from './wa-store';
 
 const SOURCE = 'waha:live';
@@ -21,7 +24,7 @@ const TELL_AFTER_MS = 10 * 60_000;
 /** No message at all for this long: open a fresh connection, in case the old one died silently. */
 const SILENT_MS = 30 * 60_000;
 
-type LiveMessage = WahaMessage & { _data?: { key?: { remoteJid?: string; remoteJidAlt?: string } } };
+type LiveMessage = WahaMessage & { _data?: { key?: { remoteJid?: string; remoteJidAlt?: string }; pushName?: string; verifiedBizName?: string; message?: unknown } };
 
 /** Privacy-ID chats already looked up: the number, or null when WhatsApp does not say. */
 const hidden = new Map<string, string | null>();
@@ -66,19 +69,46 @@ async function contactedLead(session: string, phone: string): Promise<{ ownRepli
   );
 }
 
-/** Saves one message from the stream if it belongs to a lead you contacted. Returns whether it did. */
-export async function takeLiveMessage(session: unknown, m: Partial<LiveMessage> | null | undefined): Promise<boolean> {
-  if (typeof session !== 'string' || !session || !m || typeof m.id !== 'string' || !m.timestamp) return false;
+/** Saves one message from the stream: 'lead' when it belongs to a lead, 'new' for a new person, null when it is not kept. */
+export async function takeLiveMessage(session: unknown, m: Partial<LiveMessage> | null | undefined): Promise<'lead' | 'new' | null> {
+  if (typeof session !== 'string' || !session || !m || typeof m.id !== 'string' || !m.timestamp) return null;
   const chat = chatOf(m);
-  if (!chat) return false;
+  if (!chat) return null;
+  const hiddenId = chat.chatId.endsWith('@lid') ? chat.chatId : null;
+  if (!hiddenId && !chat.phone) return null; // WhatsApp's own notices
   const phone = chat.phone ?? (await hiddenPhone(session, chat.chatId));
-  const lead = phone ? await contactedLead(session, phone) : null;
-  if (!phone || !lead) return false;
-  // Where an AI answers first (the India campaign), its messages are not your answer: the lead must keep waiting on you.
-  if (m.fromMe && !lead.ownReplies && m.source !== 'app') return false;
-  if (chat.chatId.endsWith('@lid')) await rememberContact(chat.chatId, phone, null, 'waha_lookup');
-  await recordWaMessage({ session, messageId: m.id, chatId: `${phone}@c.us`, fromMe: !!m.fromMe, body: m.body ?? null, hasMedia: !!m.hasMedia, ack: typeof m.ack === 'number' ? m.ack : null, sentAt: new Date(m.timestamp * 1000), source: 'waha_api' });
-  return true;
+  const msg = {
+    session,
+    messageId: m.id,
+    chatId: phone ? `${phone}@c.us` : chat.chatId,
+    fromMe: !!m.fromMe,
+    body: m.body ?? null,
+    hasMedia: !!m.hasMedia,
+    ack: typeof m.ack === 'number' ? m.ack : null,
+    sentAt: new Date(m.timestamp * 1000),
+    source: 'waha_api' as const,
+  };
+  const contacted = phone ? await contactedLead(session, phone) : null;
+  if (contacted) {
+    // Where an AI answers first (the India campaign), its messages are not your answer: the lead must keep waiting on you.
+    if (msg.fromMe && !contacted.ownReplies && m.source !== 'app') return null;
+    if (hiddenId) await rememberContact(hiddenId, phone, null, 'waha_lookup');
+    await recordWaMessage(msg);
+    return 'lead';
+  }
+
+  // Not somebody you messaged from here: a lead from elsewhere (a form, a booking, your lists), or a new person.
+  if (msg.fromMe && m.source !== 'app') return null;
+  const leadId = (phone ? await leadByPhone(phone) : null) ?? (hiddenId ? await leadByHiddenId(hiddenId) : null);
+  if (!leadId && !(isFresh(msg.sentAt) && (await keepNewPerson({ ...msg, hiddenId, message: m._data?.message })))) return null;
+  if (hiddenId && phone) await rememberContact(hiddenId, phone, null, 'waha_lookup');
+  const name = [m._data?.verifiedBizName, m._data?.pushName].find((x) => typeof x === 'string' && x.trim()) ?? null;
+  await recordWaMessage({ ...msg, contactName: msg.fromMe ? null : name, leadId, newPerson: !leadId });
+  if (leadId) return 'lead';
+  // Clearly asking about your work: a lead right away, so it buzzes like any other one to answer now.
+  if (msg.fromMe || !asksAboutWork(msg.body) || !(await makeLead(session, msg.chatId, { seen: false }))) return 'new';
+  await pullChat(session, msg.chatId).catch(() => undefined);
+  return 'lead';
 }
 
 /** Sorts the new messages into the lists and sends the alerts. False when the full pass is busy: try again shortly. */
@@ -157,7 +187,9 @@ export function startWhatsAppLive(log: (line: string) => void, settleMs = SETTLE
       if (!heard) log('whatsapp live: receiving messages');
       heard = true;
       inTurn(async () => {
-        if (!(await takeLiveMessage(event.session, event.payload))) return;
+        const kept = await takeLiveMessage(event.session, event.payload);
+        if (kept === 'new') log('whatsapp live: message from a new person saved');
+        if (kept !== 'lead') return;
         saved++;
         settle();
       });

@@ -119,6 +119,8 @@ const campaign = z.object({
   waSession: z.string().optional(),
   /** WhatsApp: the first message only asks who they are and n8n answers a yes with the pitch, so that first yes is not a lead yet. */
   askFirst: z.boolean().optional(),
+  /** WhatsApp: nothing is sent; the leads here wrote to one of your numbers first. */
+  wroteFirst: z.boolean().optional(),
   followup: z.object({
     mode: z.enum(['none', 'source_schedule', 'days_after_last']),
     cadenceDays: z.array(z.number()).optional(),

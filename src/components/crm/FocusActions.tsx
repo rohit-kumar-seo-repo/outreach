@@ -10,6 +10,8 @@ import { REMINDER_PICKS } from '@/lib/crm/stages';
 
 type Ctx = { hide: () => void; restore: (error: string) => void };
 const ItemCtx = createContext<Ctx | null>(null);
+/** For other buttons inside a DismissableItem: fold it away, or bring it back with the reason. */
+export const useDismiss = () => useContext(ItemCtx);
 
 /** A list item that collapses away as soon as its lead is dealt with, before the server re-renders. */
 export function DismissableItem({ children, className }: { children: ReactNode; className?: string }) {

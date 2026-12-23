@@ -3,6 +3,7 @@ import { env } from '../env';
 import { Params } from './filters';
 import { registry } from '../registry';
 import type { LeadStatus } from '../sync/derive';
+import { wroteFirstSql } from '../whatsapp/first-contact';
 import { needsReplyCount } from '../whatsapp/inbox';
 import { localDate } from '../time';
 
@@ -110,7 +111,7 @@ export async function waAttention(): Promise<WaAttention> {
   const [needsReply, autoToday, followups, failedToday, sessions, campaigns, volume, workflowErrors] = await Promise.all([
     needsReplyCount(),
     one<{ n: number }>(
-      `select count(*)::int as n from wa_messages where not from_me and is_auto and (sent_at at time zone $1)::date = $2::date`,
+      `select count(*)::int as n from wa_messages where not from_me and is_auto and not new_person and (sent_at at time zone $1)::date = $2::date`,
       [env.timezone, today],
     ),
     one<{ due: number; overdue: number }>(
@@ -129,14 +130,14 @@ export async function waAttention(): Promise<WaAttention> {
               (select count(*)::int from leads l where l.campaign_id = c.id and l.present_in_source and l.status in ('ready','queued','awaiting_approval','needs_draft')) as remaining,
               (select count(*)::int from leads l where l.campaign_id = c.id and l.sends_accepted > 0) as contacted,
               (select count(*)::int from leads l where l.campaign_id = c.id and l.present_in_source and l.status = 'needs_draft') as "needsDraft"
-         from campaigns c where c.channel = 'whatsapp' order by c.name`,
+         from campaigns c where c.channel = 'whatsapp' and not ${wroteFirstSql('c')} order by c.name`,
     ),
     q<{ campaignSlug: string; campaignName: string; session: string; sentToday: number; dailyCap: number | null }>(
       `select c.slug as "campaignSlug", c.name as "campaignName", coalesce(c.config->>'waSession','—') as session,
               count(*) filter (where sa.result = 'accepted' and (coalesce(sa.occurred_at, now()) at time zone $1)::date = $2::date)::int as "sentToday",
               c.daily_cap as "dailyCap"
          from campaigns c left join send_attempts sa on sa.campaign_id = c.id and sa.channel = 'whatsapp'
-        where c.channel = 'whatsapp' group by c.slug, c.name, c.config, c.daily_cap order by c.name`,
+        where c.channel = 'whatsapp' and not ${wroteFirstSql('c')} group by c.slug, c.name, c.config, c.daily_cap order by c.name`,
       [env.timezone, today],
     ),
     q<{ workflow_id: string; name: string | null; failures: number; last_error: string | null }>(
@@ -294,14 +295,14 @@ export async function waReport(f: WaReportFilters): Promise<WaReport> {
     ),
     q<{ day: string; n: number }>(
       `select (w.sent_at at time zone ${repliesTz})::date as day, count(*)::int as n from wa_messages w left join campaigns c on c.id = w.campaign_id
-        where not w.from_me and not w.is_auto ${repliesCamp} ${repliesSess}
+        where not w.from_me and not w.is_auto and not w.new_person and not ${wroteFirstSql('c')} ${repliesCamp} ${repliesSess}
           and (w.sent_at at time zone ${repliesTz})::date between ${repliesFrom}::date and ${repliesTo}::date
         group by 1`,
       repliesP.values,
     ),
     q<{ ack: number; n: number }>(
       `select ack, count(*)::int as n from wa_messages w left join campaigns c on c.id = w.campaign_id
-        where w.from_me and w.ack is not null ${ackCamp} ${ackSess}
+        where w.from_me and w.ack is not null and not w.new_person and not ${wroteFirstSql('c')} ${ackCamp} ${ackSess}
           and (w.sent_at at time zone ${ackTz})::date between ${ackFrom}::date and ${ackTo}::date
         group by ack`,
       ackP.values,

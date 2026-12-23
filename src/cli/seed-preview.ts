@@ -25,7 +25,7 @@ async function main() {
   }
   await migrate();
   await syncRegistry();
-  await q(`truncate leads, send_attempts, mail_messages, bounces, wa_messages, wa_sessions, suppressions, sync_runs, integration_errors, mail_folders restart identity cascade`);
+  await q(`truncate leads, send_attempts, mail_messages, bounces, wa_messages, wa_sessions, wa_contacts, wa_threads, wa_not_leads, suppressions, sync_runs, integration_errors, mail_folders restart identity cascade`);
   const reg = registry();
   const now = Date.now();
   const cities = ['Sample City A', 'Sample City B', 'Sample City C'];
@@ -61,7 +61,7 @@ async function main() {
   for (const src of reg.sources) {
     const slug = typeof src.campaign === 'string' ? src.campaign : src.campaign.default;
     const camp = reg.campaigns.find((c) => c.slug === slug)!;
-    if (camp.channel !== 'email' && camp.channel !== 'whatsapp') continue;
+    if ((camp.channel !== 'email' && camp.channel !== 'whatsapp') || camp.wroteFirst) continue;
     const source = (await q<{ id: number }>(`select id from sources where key = $1`, [src.key]))[0];
     const n = sizes[slug] ?? 30;
     await q(`update sources set last_sync_at = now(), last_success_at = now() - interval '4 minutes', last_status = 'ok', row_count = $2, columns = $3 where id = $1`, [
@@ -290,6 +290,18 @@ async function main() {
        ('default', 'false_999000111222333@lid_SAMPLE1', '999000111222333@lid', false, 'SAMPLE: We''re unavailable right now, but will respond as soon as possible.', now() - interval '1 day', 'n8n_webhook')`,
   );
   await q(`insert into wa_contacts (chat_id, phone, name, source) values ('999000111222333@lid', null, 'Sample Clinic (SAMPLE)', 'webhook')`);
+  // Somebody new: waiting for "It's a lead" / "Not a lead".
+  const fresh: [string, string, string, number, string][] = [
+    ['919000000201', 'Meera (SAMPLE)', 'SAMPLE: Hi, got your number from a friend. Are you free to talk tomorrow?', 12, 'default'],
+    ['919000000202', 'Arjun (SAMPLE)', 'SAMPLE: Hello', 95, 'outreach2'],
+    ['971500000203', 'Bright Dental (SAMPLE)', 'SAMPLE: Can we take a week to finalise? We would like to see some examples first.', 260, 'default'],
+    ['919000000204', '', 'SAMPLE: Hi sir', 1500, 'default'],
+  ];
+  for (const [num, name, body, minutes, session] of fresh) {
+    await q(`insert into wa_messages (session, message_id, chat_id, from_me, body, sent_at, source, new_person) values ($1, $2, $3, false, $4, now() - ($5::int || ' minutes')::interval, 'waha_api', true)`, [session, `false_${num}@c.us_SAMPLENEW`, `${num}@c.us`, body, minutes]);
+    if (name) await q(`insert into wa_contacts (chat_id, phone, name, source) values ($1, $2, $3, 'webhook')`, [`${num}@c.us`, num, name]);
+  }
+  await q(`insert into wa_not_leads (chat_id, name, created_by) values ('919000000205@c.us', 'Cousin Ravi (SAMPLE)', 'preview')`);
   // Phone numbers for email leads (Ofcom's 020 7946 0xxx range is reserved for fiction).
   await q(
     `update leads l set phone = '+44 20 7946 0' || lpad((l.id % 1000)::text, 3, '0'), phone_norm = '4420794600' || lpad((l.id % 100)::text, 2, '0')

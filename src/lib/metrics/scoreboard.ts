@@ -8,6 +8,7 @@ import { NEEDS_YOU_SQL, emailIntentSql, waIntentSql } from '../crm/intent';
 import { q } from '../db';
 import { env } from '../env';
 import { addDays, localDate } from '../time';
+import { wroteFirstSql } from '../whatsapp/first-contact';
 
 export const RANGES = {
   today: { label: 'Today', days: 1 },
@@ -27,7 +28,7 @@ export function parseRange(v: string | undefined | null, fallback: Range = '7d')
  *   idle      has leads left to contact but has not sent for 3+ days: worth a look
  *   finished  everyone on its list has been contacted
  *   new       nothing sent yet
- *   listening leads come to you here (website forms, bookings, radar, Instagram): nothing is sent
+ *   listening leads come to you here (website forms, bookings, radar, Instagram, people who WhatsApp you first): nothing is sent
  */
 export type SourceHealth = 'listening' | 'sending' | 'paused' | 'idle' | 'finished' | 'new';
 const RECENT_MS = 3 * 86400_000;
@@ -69,8 +70,8 @@ export interface Scoreboard {
   sources: SourceScore[];
 }
 
-export function healthOf(c: { channel?: Channel; paused: boolean; remaining: number; contacted: number; lastSendAt: Date | null }, now = new Date()): SourceHealth {
-  if (c.channel && c.channel !== 'email' && c.channel !== 'whatsapp') return 'listening';
+export function healthOf(c: { channel?: Channel; listens?: boolean; paused: boolean; remaining: number; contacted: number; lastSendAt: Date | null }, now = new Date()): SourceHealth {
+  if (c.listens || (c.channel && c.channel !== 'email' && c.channel !== 'whatsapp')) return 'listening';
   if (c.paused) return 'paused';
   if (c.lastSendAt && now.getTime() - c.lastSendAt.getTime() < RECENT_MS) return 'sending';
   if (c.contacted === 0) return 'new';
@@ -79,7 +80,7 @@ export function healthOf(c: { channel?: Channel; paused: boolean; remaining: num
 
 /** Every source with its current state (no period): health, leads left, and who needs you. */
 export async function sourceStates(): Promise<SourceState[]> {
-  const rows = await q<Omit<SourceState, 'health'> & { paused: boolean }>(
+  const rows = await q<Omit<SourceState, 'health'> & { paused: boolean; listens: boolean }>(
     `with lc as (
        select campaign_id,
               count(*) filter (where present_in_source and status in ('ready', 'queued', 'awaiting_approval', 'needs_draft', 'failed'))::int as remaining,
@@ -91,7 +92,7 @@ export async function sourceStates(): Promise<SourceState[]> {
         where (l.last_reply_at is not null or l.manual_followup_at is not null or l.stage is not null) and ${attentionSql()} is not null
         group by l.campaign_id)
      select c.id, c.slug, c.name, c.channel,
-            (c.control_paused_at is not null or c.status = 'paused') as paused,
+            (c.control_paused_at is not null or c.status = 'paused') as paused, ${wroteFirstSql('c')} as listens,
             coalesce(lc.remaining, 0) as remaining, coalesce(lc.contacted, 0) as contacted,
             ls.at as "lastSendAt", coalesce(ny.n, 0) as "needYou"
        from campaigns c
@@ -101,7 +102,7 @@ export async function sourceStates(): Promise<SourceState[]> {
       order by c.channel, c.name`,
   );
   const now = new Date();
-  return rows.map(({ paused, ...r }) => ({ ...r, health: healthOf({ paused, ...r }, now) }));
+  return rows.map(({ paused, listens, ...r }) => ({ ...r, health: healthOf({ paused, listens, ...r }, now) }));
 }
 
 export async function scoreboard(range: Range): Promise<Scoreboard> {

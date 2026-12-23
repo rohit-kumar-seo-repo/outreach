@@ -5,8 +5,10 @@ import { revalidatePath } from 'next/cache';
 import { assertSameOrigin, requireSession } from '@/lib/auth/session';
 import { one, q } from '@/lib/db';
 import { deriveLeads } from '@/lib/sync/derive';
+import { pullChat, wahaConfigured } from '@/lib/sync/waha';
 import { reconcileWhatsApp } from '@/lib/sync/wa-store';
 import { controlSession, createSession, deleteSession, type SessionAction } from '@/lib/whatsapp/accounts';
+import { makeLead, markNotLead, removeWroteFirstLead, setNewPeople, settleLead, showAgain } from '@/lib/whatsapp/new-people';
 import { sendWaReply, type ReplyResult } from '@/lib/whatsapp/reply';
 import { MEDIA_LIMITS, deleteMedia, renderTemplate, saveMedia } from '@/lib/whatsapp/templates';
 import { env } from '@/lib/env';
@@ -209,6 +211,63 @@ export async function markWaRead(session: string, chatId: string): Promise<void>
      on conflict (session, chat_id) do update set last_read_at = now()`,
     [session, chatId],
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// New people: "It's a lead" / "Not a lead"
+
+export type NewPersonResult = { ok: true; leadId?: number } | { ok: false; error: string };
+
+function refreshPeople() {
+  revalidatePath('/', 'layout'); // Today, the tab badges, the chat and the lists all change
+}
+
+/** The person becomes a lead, with the conversation so far. */
+export async function itsALead(session: string, chatId: string): Promise<NewPersonResult> {
+  const actor = await guard();
+  const leadId = session && chatId ? await makeLead(session, chatId, { seen: true }) : null;
+  if (!leadId) return { ok: false, error: 'This chat is not here any more.' };
+  // Older messages of this chat are nice to have; the lead is there without them too.
+  if (wahaConfigured()) await pullChat(session, chatId).catch(() => undefined);
+  await settleLead(leadId);
+  await audit(actor, 'wa_new_person_lead', String(leadId));
+  refreshPeople();
+  return { ok: true, leadId };
+}
+
+export async function notALead(chatId: string): Promise<NewPersonResult> {
+  const actor = await guard();
+  if (!chatId) return { ok: false, error: 'This chat is not here any more.' };
+  await markNotLead(chatId, actor);
+  await audit(actor, 'wa_new_person_not_lead', '');
+  refreshPeople();
+  return { ok: true };
+}
+
+/** From the lead page: takes somebody who wrote first off the list again. */
+export async function leadIsNotALead(leadId: number): Promise<NewPersonResult> {
+  const actor = await guard();
+  if (!Number.isInteger(leadId) || !(await removeWroteFirstLead(leadId, actor))) return { ok: false, error: 'This lead came from somewhere else, so it stays. Set its stage to Lost instead.' };
+  await audit(actor, 'wa_lead_removed', String(leadId));
+  refreshPeople();
+  return { ok: true };
+}
+
+export async function showPersonAgain(form: FormData): Promise<void> {
+  const actor = await guard();
+  await showAgain(String(form.get('chatId') ?? ''));
+  await audit(actor, 'wa_not_lead_undone', '');
+  refreshPeople();
+}
+
+/** Show or leave out new people who write to one of your numbers. */
+export async function setNewPeopleOn(session: string, on: boolean): Promise<{ ok: boolean }> {
+  const actor = await guard();
+  if (!(await one('select 1 as x from wa_sessions where name = $1', [session]))) return { ok: false };
+  await setNewPeople(session, on);
+  await audit(actor, on ? 'wa_new_people_on' : 'wa_new_people_off', session);
+  refreshPeople();
+  return { ok: true };
 }
 
 const SENTIMENTS = new Set(['positive', 'not_interested', 'unsubscribe', 'auto_reply', 'not_auto', 'needs_followup', '']);

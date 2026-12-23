@@ -23,7 +23,7 @@ Every lead that needs you is in one of three lists (`laneSql()` in `src/lib/crm/
 
 | List | Who |
 |---|---|
-| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a booked call starting within 15 minutes |
+| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a lead who wrote to you first on WhatsApp, a booked call starting within 15 minutes |
 | Today | Other questions and interest, hot radar posts, your reminders |
 | When free | Good leads quiet for 5 days, people who said "later", weaker radar posts |
 
@@ -31,18 +31,20 @@ A lead that keeps waiting slides down: out of Now after 3 days, into When free a
 
 "Hi first" campaigns: a yes to the first "are you from …?" gets the offer from n8n by itself, so it is not a lead yet. If no offer follows within 6 minutes, it does need you (`is_confirm` in `src/lib/sync/wa-store.ts`).
 
+"New on WhatsApp" sits between Now and Today: people who wrote first and are not a lead yet. They are not counted in any list and never buzz. See [WHATSAPP.md](WHATSAPP.md#new-people).
+
 ## What buzzes the phone
 
 | Event | Alert |
 |---|---|
-| A lead lands in Now | Once, right away. One more after 15 minutes if the lead has not been opened. |
+| A lead lands in Now | Once, right away. One more after 15 minutes if the lead has not been opened. Not when you opened it (or tapped "It's a lead") after the message came. |
 | New booked call | Once |
 | Booked call starts within 15 minutes | Once, also in quiet hours |
-| 8:30 every morning | One message: how many leads need you, who is first, today's calls. Not sent after 11:00. |
+| 8:30 every morning | One message: how many leads need you, who is first, today's calls, how many new people wrote on WhatsApp. Not sent after 11:00. |
 | Anything else (questions, radar posts, reminders) | Never. It is the number on the app icon. |
 
-- **Your own WhatsApp**: new leads in Now and new bookings also go to your own number, once each, from one of your connected accounts. The number comes from `ADMIN_CHATID` in the "WA Settings" tab, or from the Phone alerts page, which then wins. It is kept only in the database. Skipped where an n8n workflow already sends the same alert: the rkdigitalmedia.in and builders forms, the main India campaign and the Instagram bots (`*_ALREADY_ON_WHATSAPP` in `src/lib/push/alerts.ts`). Empty those lists when the n8n alerts are switched off.
-- **WhatsApp replies** arrive at once: the worker listens to the WhatsApp server's live stream (`src/lib/sync/waha-live.ts`) and keeps only messages from leads you contacted. Personal chats and groups that pass by are dropped, never stored or logged. If the stream is down, the full sync every 15 minutes still brings the replies.
+- **Your own WhatsApp**: new leads in Now and new bookings also go to your own number, once each, from one of your connected accounts. The number comes from `ADMIN_CHATID` in the "WA Settings" tab, or from the Phone alerts page, which then wins. It is kept only in the database. Skipped where an n8n workflow already sends the same alert: the rkdigitalmedia.in and builders forms, the main India campaign and the Instagram bots (`*_ALREADY_ON_WHATSAPP` in `src/lib/push/alerts.ts`). Empty those lists when the n8n alerts are switched off. Also skipped when the lead wrote to that same number: that phone has the message already.
+- **WhatsApp replies** arrive at once: the worker listens to the WhatsApp server's live stream (`src/lib/sync/waha-live.ts`) and keeps messages from leads, and from new people until you decide. Groups and everyone you marked "not a lead" are dropped, never stored. If the stream is down, the full sync every 15 minutes still brings the replies of leads; messages of new people sent in that time are missed.
 - **Quiet hours** (10 pm to 8 am India time, adjustable on the Phone alerts page): nothing buzzes except a booked call about to start. Leads from the night arrive as one message when quiet hours end.
 - Leads more than 16 hours old when an alert could first go out never buzz. Importing old enquiries or turning alerts on later does not flood the phone.
 - Code: `src/lib/push/alerts.ts` (rules), `src/lib/push/send.ts` (Web Push), `public/sw.js` (shows them). Each event has a unique `dedupe_key` in `lead_alerts`.

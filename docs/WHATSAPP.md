@@ -106,6 +106,29 @@ behaviour is unchanged until you edit it on the Campaigns tab.
 - Sending a reply does **not** need a new n8n workflow: like email, this is a direct,
   human-triggered call from the dashboard's own server using a credential it already holds.
 
+## New people
+
+Somebody who is not a lead writes to one of the connected numbers. Rules in
+`src/lib/whatsapp/new-people.ts` (what is kept) and `first-contact.ts` (reading one message):
+
+- **Kept**: one-to-one messages people send you, from the live stream, and your own answers typed on
+  the phone in a chat that is already kept. No history is read before somebody is a lead.
+- **Not kept**: groups, company notifications (templates, buttons), one-time codes, messages older
+  than 2 days, your own accounts and your own number, everyone on the "Not leads" list, and
+  accounts where "Show new people" is off (WhatsApp → More → Accounts).
+- **Already a lead elsewhere** (website form, booking, contacted by email, a WhatsApp list; same last
+  ten digits): the message goes to that lead.
+- **"It's a lead"** (Today, or the chat): a lead in the list `wa-wrote-first` with the last 50 messages
+  of the chat. It is in Now until you answer. The 15-minute sync keeps the chat complete.
+- **"Not a lead"**: hidden at once, messages deleted after a day (`whatsapp-tidy` in the worker), and
+  the number stays out (`wa_not_leads`). WhatsApp → More → Not leads brings one back. A lead from
+  `wa-wrote-first` can be taken off the same way on its page.
+- **Nobody decides**: the chat is deleted 30 days after its last message.
+- **Asks about your work** in clear words ("I need a website", "your charges", "saw your ad"): a lead
+  right away, with an alert. Sellers, job seekers and mass messages are not (`asksAboutWork()`).
+
+Undecided chats show on Today for a week while they wait for your answer, and under Replies → New for 30 days. They never count as "needs you", unread, or in reports.
+
 ## Manual classification
 
 Classifying a conversation (Interested / Not interested / Needs follow-up / Auto-reply / Unsubscribe)

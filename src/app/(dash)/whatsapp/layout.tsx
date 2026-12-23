@@ -7,7 +7,7 @@ import { TabNav } from '@/components/TabNav';
 const TABS = [
   { href: '/whatsapp/inbox', label: 'Replies' },
   { href: '/whatsapp/campaigns', label: 'Campaigns' },
-  { href: '/whatsapp/more', label: 'More', also: ['/whatsapp/accounts', '/whatsapp/templates', '/whatsapp/reports'] },
+  { href: '/whatsapp/more', label: 'More', also: ['/whatsapp/accounts', '/whatsapp/templates', '/whatsapp/reports', '/whatsapp/not-leads'] },
 ];
 
 export default function WhatsAppLayout({ children }: { children: React.ReactNode }) {

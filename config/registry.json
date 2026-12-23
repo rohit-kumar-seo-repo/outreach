@@ -281,6 +281,18 @@
       }
     },
     {
+      "slug": "wa-wrote-first",
+      "name": "Wrote to you on WhatsApp",
+      "channel": "whatsapp",
+      "brand": "whatsapp",
+      "description": "People who wrote to one of your WhatsApp numbers first, once you tap \"It's a lead\" (or at once when they clearly ask about your work). Nothing is sent from here.",
+      "workflowIds": [],
+      "wroteFirst": true,
+      "followup": {
+        "mode": "none"
+      }
+    },
+    {
       "slug": "ig-rohit-kumar-seo",
       "name": "Instagram — @rohit_kumar_seo",
       "channel": "instagram",
