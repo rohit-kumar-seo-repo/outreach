@@ -53,6 +53,7 @@ function LimitForm({ row }: { row: VolumeRow }) {
     <form action={saveSendLimit} className="flex items-center gap-1">
       <input type="hidden" name="scope" value={row.scope} />
       <input type="hidden" name="key" value={row.key} />
+      <span className="w-20 text-[12px] text-ink-3 max-[359px]:w-14 md:hidden">Daily limit</span>
       <label className="sr-only" htmlFor={`l-${row.scope}-${row.key}`}>
         Daily limit for {row.key}
       </label>
@@ -76,7 +77,7 @@ function LimitForm({ row }: { row: VolumeRow }) {
         min={1}
         max={100}
         defaultValue={row.limit?.warnPct ?? 80}
-        className="field w-14 py-1 text-[12.5px]"
+        className="field w-16 py-1 text-[12.5px]"
         title="Warn at this % of the limit"
       />
       <span className="text-[11px] text-ink-3">%</span>
@@ -90,7 +91,7 @@ function VolumeTable({ rows, days, label }: { rows: VolumeRow[]; days: string[];
   return (
     // relative: keeps the absolutely positioned screen-reader labels inside the scroll area
     <div className="relative overflow-x-auto">
-      <table className="table-compact w-full min-w-[980px]">
+      <table className="table-compact table-stack w-full md:min-w-[980px]">
         <thead>
           <tr>
             <th>
@@ -119,24 +120,25 @@ function VolumeTable({ rows, days, label }: { rows: VolumeRow[]; days: string[];
                   <div className="truncate font-medium">{r.key}</div>
                   {r.scope === 'domain' && <div className="text-[11px] text-ink-3">{r.mailboxes} mailbox(es)</div>}
                 </td>
-                {byDay.map((d) => (
+                {byDay.map((d, i) => (
                   <td
                     key={d.day}
-                    className={`text-right tabular ${d.total === 0 ? 'text-ink-3' : ''}`}
+                    data-l={i === byDay.length - 1 ? 'Today' : undefined}
+                    className={`text-right tabular ${i < byDay.length - 1 ? 'max-md:hidden' : ''} ${d.total === 0 ? 'text-ink-3' : ''}`}
                     title={`${d.outreach} outreach${d.outreachDateOnly ? ` (${d.outreachDateOnly} dated from a sheet only)` : ''} + ${d.other} other sent mail`}
                   >
                     {fmt(d.total)}
                     {d.outreachDateOnly > 0 && <span className="text-ink-3">*</span>}
                   </td>
                 ))}
-                <td className="text-right tabular text-ink-2">{fmt(r.days.reduce((n, d) => n + d.total, 0))}</td>
+                <td data-l="14 days" className="text-right tabular text-ink-2">{fmt(r.days.reduce((n, d) => n + d.total, 0))}</td>
                 <td>
                   <div className="space-y-1">
                     <StatePill row={r} />
                     <Usage row={r} />
                   </div>
                 </td>
-                <td>
+                <td className="max-md:basis-full">
                   <LimitForm row={r} />
                 </td>
               </tr>

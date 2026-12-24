@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { AppFeel } from '@/components/AppFeel';
 import { BottomNav, Sidebar } from '@/components/Sidebar';
 import { PageTransition } from '@/components/motion';
+import { UndoBar } from '@/components/crm/Remove';
 import { IconBadge } from '@/components/PhoneAlerts';
 import { requireSession } from '@/lib/auth/session';
 import { todoCountSql } from '@/lib/crm/attention';
@@ -54,6 +55,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
         </main>
       </div>
       <BottomNav attention={attention} />
+      <UndoBar />
     </div>
   );
 }

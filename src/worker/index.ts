@@ -18,6 +18,7 @@ import { runLeadAlerts } from '../lib/push/alerts';
 import { runBriefs } from '../lib/brief/write';
 import { refreshOwnWhatsApp } from '../lib/push/own-whatsapp';
 import { loadServiceAddresses } from '../lib/service-addresses';
+import { tidyRemoved } from '../lib/crm/removed';
 import { tidyNewPeople } from '../lib/whatsapp/new-people';
 
 interface Job {
@@ -66,7 +67,10 @@ async function main(): Promise<void> {
     // Your own WhatsApp number for hot-lead messages, from the settings sheet (changes about never)
     { name: 'own-whatsapp', everySec: 6 * 3600, run: async () => log(`own-whatsapp: ${await refreshOwnWhatsApp()}`) },
     // WhatsApp chats you said are not leads, and new people nobody decided about: deleted when their time is up
-    { name: 'whatsapp-tidy', everySec: 3600, run: async () => log(`whatsapp-tidy: ${await tidyNewPeople()} chats deleted`) },
+    { name: 'whatsapp-tidy', everySec: 3600, run: async () => {
+      await tidyRemoved();
+      log(`whatsapp-tidy: ${await tidyNewPeople()} chats deleted`);
+    } },
     { name: 'derive', everySec: i.derive, run: deriveLeads },
     {
       name: 'alerts',

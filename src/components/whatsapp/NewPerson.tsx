@@ -2,26 +2,27 @@
 
 // Somebody new on WhatsApp: "It's a lead" / "Not a lead", on Today and in the chat; and the switch per number.
 import { Check, X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { itsALead, leadIsNotALead, notALead, setNewPeopleOn, type NewPersonResult } from '@/app/actions/whatsapp';
+import { itsALead, setNewPeopleOn, type NewPersonResult } from '@/app/actions/whatsapp';
 import { useDismiss } from '@/components/crm/FocusActions';
+import { useRemove } from '@/components/crm/Remove';
 
 const FAILED = 'Could not save. Check your connection and try again.';
 
 export function NewPersonButtons({ session, chatId, name, inChat = false }: { session: string; chatId: string; name: string; inChat?: boolean }) {
   const item = useDismiss();
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending: removing, remove } = useRemove({ chatId }, name, inChat ? '/whatsapp/inbox?view=new_people' : undefined);
+  const [saving, start] = useTransition();
+  const pending = saving || removing;
   const [error, setError] = useState<string | null>(null);
 
-  function run(fn: () => Promise<NewPersonResult>, then?: () => void) {
+  function run(fn: () => Promise<NewPersonResult>) {
     setError(null);
     item?.hide();
     start(async () => {
       const r = await fn().catch((): NewPersonResult => ({ ok: false, error: FAILED }));
-      if (r.ok) then?.();
-      else if (item) item.restore(r.error);
+      if (r.ok) return;
+      if (item) item.restore(r.error);
       else setError(r.error);
     });
   }
@@ -40,7 +41,7 @@ export function NewPersonButtons({ session, chatId, name, inChat = false }: { se
       <button
         type="button"
         disabled={pending}
-        onClick={() => run(() => notALead(chatId), inChat ? () => router.push('/whatsapp/inbox?view=new_people') : undefined)}
+        onClick={remove}
         aria-label={`${name}: not a lead`}
         className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 text-[14px] font-semibold text-ink-2 ring-1 ring-line-strong transition-transform active:scale-95 disabled:opacity-60 sm:flex-none"
       >
@@ -50,52 +51,6 @@ export function NewPersonButtons({ session, chatId, name, inChat = false }: { se
         <span role="alert" className="w-full text-[12.5px] text-critical">
           {error}
         </span>
-      )}
-    </div>
-  );
-}
-
-/** On the lead page, for people who wrote first: asks once more, because the lead and its notes go. */
-export function LeadIsNotALead({ leadId, name }: { leadId: number; name: string }) {
-  const router = useRouter();
-  const [sure, setSure] = useState(false);
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  if (!sure) {
-    return (
-      <button type="button" onClick={() => setSure(true)} className="btn w-full justify-center text-ink-2">
-        <X size={15} aria-hidden /> Not a lead after all
-      </button>
-    );
-  }
-  return (
-    <div className="space-y-2.5" aria-busy={pending}>
-      <p className="text-[13px] leading-snug text-ink-2">
-        {name} is taken off your leads with your notes and calls. Their chat stays out of the app from now on.
-      </p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const r = await leadIsNotALead(leadId).catch((): NewPersonResult => ({ ok: false, error: FAILED }));
-              if (r.ok) router.replace('/leads');
-              else setError(r.error);
-            })
-          }
-          className="btn flex-1 justify-center border-red-200 bg-red-50 text-critical hover:bg-red-100"
-        >
-          Yes, remove
-        </button>
-        <button type="button" disabled={pending} onClick={() => setSure(false)} className="btn flex-1 justify-center">
-          Keep
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="text-[12.5px] text-critical">
-          {error}
-        </p>
       )}
     </div>
   );

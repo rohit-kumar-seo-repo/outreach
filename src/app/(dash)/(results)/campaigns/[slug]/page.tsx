@@ -165,12 +165,12 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         </Card>
 
         <Card title="Lead statuses" subtitle="Current status of every lead in this campaign">
-          <ul className="space-y-1.5 text-[13px]">
+          <ul className="text-[13px] md:space-y-1.5">
             {Object.entries(statuses)
               .sort((a, b) => b[1] - a[1])
               .map(([s, n]) => (
                 <li key={s} className="flex items-center justify-between">
-                  <Link href={`/leads?campaign=${c.slug}&status=${s}`}>
+                  <Link href={`/leads?campaign=${c.slug}&status=${s}`} className="inline-flex min-h-9 items-center pr-6 md:min-h-0">
                     <LeadStatus status={s} />
                   </Link>
                   <span className="tabular">{fmt(n)}</span>
@@ -292,7 +292,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <EmptyState title="No send events yet">Send events appear once n8n (or the sheet) reports them.</EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-compact w-full min-w-[980px]">
+            <table className="table-compact table-stack w-full md:min-w-[980px]">
               <thead>
                 <tr>
                   <th>When</th>
@@ -327,7 +327,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                     <td>
                       <ResultPill result={h.result} />
                     </td>
-                    <td className="text-ink-2">{h.sender ?? '—'}</td>
+                    <td data-l="From" className="text-ink-2">{h.sender ?? '—'}</td>
                     <td className="max-w-80 text-[12px] text-ink-2">{h.errorMessage ?? h.providerStatus ?? '—'}</td>
                     <td className="whitespace-nowrap text-[12px] text-ink-2">
                       {SOURCE_LABEL[h.source] ?? h.source}

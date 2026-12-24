@@ -24,7 +24,9 @@ const ownChatSql = (chat: string) =>
     or exists (select 1 from app_state a where a.key = 'own_whatsapp' and a.value->>'chatId' = ${chat}))`;
 
 /** SQL: this chat (no lead) stays out of the app. */
-export const outSql = (chat: string) => `(exists (select 1 from wa_not_leads n where n.chat_id = ${chat}) or ${ownChatSql(chat)})`;
+export const outSql = (chat: string) => `(exists (select 1 from wa_not_leads n where n.chat_id = ${chat})
+    or exists (select 1 from removed_people rp where (rp.kind = 'whatsapp' and rp.value = ${chat}) or (rp.kind = 'phone' and ${chat} like '%@c.us' and rp.value = phone_key(split_part(${chat}, '@', 1))))
+    or ${ownChatSql(chat)})`;
 
 // ---------------------------------------------------------------------------------------------
 // Which messages are kept
@@ -157,6 +159,7 @@ export async function makeLead(session: string, chatId: string, opts: { seen: bo
     ).rows[0];
     if (!chat?.camp) return null;
     const phone = digitsOf(chatId) ?? chat.phone;
+    await c.query(`delete from removed_people where (kind = 'whatsapp' and value = $1) or (kind = 'phone' and value = phone_key($2))`, [chatId, phone]);
     const { id } = (
       await c.query<{ id: number }>(
         `insert into leads (campaign_id, source_row_key, name, phone, phone_norm, wa_chat_id, seen_at) values ($1, $2, $3, $4, $5, $6, case when $7 then now() end) returning id`,

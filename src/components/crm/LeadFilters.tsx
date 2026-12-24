@@ -63,13 +63,13 @@ export function LeadFilters({
             onChange={(e) => setTerm(e.target.value)}
             type="search"
             enterKeyHint="search"
-            placeholder="Search name, phone, email, city…"
+            placeholder="Name, phone, email or city"
             className="field h-11 w-full rounded-xl pl-10 pr-10 shadow-[var(--shadow-card)]"
           />
           {pending ? (
             <Loader2 size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-ink-3" aria-label="Loading" />
           ) : term ? (
-            <button type="button" onClick={() => setTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-ink-3 hover:text-ink" aria-label="Clear search">
+            <button type="button" onClick={() => setTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-2 text-ink-3 hover:text-ink" aria-label="Clear search">
               <X size={15} aria-hidden />
             </button>
           ) : null}

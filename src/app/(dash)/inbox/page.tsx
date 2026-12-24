@@ -23,6 +23,8 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
+import { DismissableItem } from '@/components/crm/FocusActions';
+import { RemoveButton } from '@/components/crm/Remove';
 import { assignThread, setSentiment, unassignThread } from '@/app/actions/data';
 import { loadMessageBody, markHandled, setThreadRead, snoozeThread, unsnoozeThread } from '@/app/actions/inbox';
 import { ContactButtons, IntentAvatar, IntentBadge, StageBadge } from '@/components/crm/LeadBits';
@@ -167,8 +169,10 @@ function ThreadItem({ t, sp, active }: { t: ThreadRow; sp: SP; active: boolean }
       : null;
   const unread = t.unread > 0;
   const intent = t.awaiting ? (t.openIntent ?? t.lastIntent) : t.lastIntent;
+  // A bounce or an internal mail is not a person to remove.
+  const canRemove = !t.hasBounce && !t.hasInternal && (!!t.leadId || !!t.lastHumanIn);
   return (
-    <li>
+    <DismissableItem className="relative">
       <Link
         href={href(sp, { thread: t.threadKey, leadq: undefined })}
         aria-current={active ? 'true' : undefined}
@@ -185,7 +189,7 @@ function ThreadItem({ t, sp, active }: { t: ThreadRow; sp: SP; active: boolean }
           </div>
           <div className={`truncate text-[12.5px] ${unread ? 'font-medium text-ink' : 'text-ink-2'}`}>{t.subject || '(no subject)'}</div>
           {snippet && <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-ink-3">{snippet}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className="mt-2 flex min-h-6 flex-wrap items-center gap-1.5 pr-8">
             {!t.hasBounce && <IntentBadge intent={intent} />}
             {t.snoozed && t.snoozedUntil && (
               <Flag tone="indigo">
@@ -200,7 +204,12 @@ function ThreadItem({ t, sp, active }: { t: ThreadRow; sp: SP; active: boolean }
           </div>
         </div>
       </Link>
-    </li>
+      {canRemove && (
+        <span className="absolute bottom-2.5 right-2.5">
+          <RemoveButton who={{ thread: t.threadKey }} name={who} after={active ? href(sp, { thread: undefined, leadq: undefined }) : undefined} />
+        </span>
+      )}
+    </DismissableItem>
   );
 }
 
@@ -401,7 +410,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       >
         <div className="space-y-3 border-b border-line px-4 pb-3 pt-4">
           <div className="lg:hidden">
-            <h1 className="mb-3 text-[22px] font-bold tracking-tight text-ink">Inbox</h1>
+            <h1 className="mb-3 text-[24px] font-bold tracking-tight text-ink">Inbox</h1>
             <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1" role="navigation" aria-label="Inbox views">
               {(['needs_you', 'screened'] as InboxView[]).map((v) => {
                 const n = VIEW_META[v].count?.(counts) ?? 0;
@@ -651,14 +660,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 <input type="hidden" name="read" value={threadUnread ? '1' : '0'} />
                 <button className="btn btn-sm">{threadUnread ? 'Mark read' : 'Mark unread'}</button>
               </form>
-              {leadId && (
-                <form action={unassignThread} className="ml-auto">
-                  <input type="hidden" name="thread" value={thread} />
-                  <button className="btn btn-sm text-ink-3" title="Unlink from the lead; it is not counted as a reply">
-                    Not outreach
-                  </button>
-                </form>
-              )}
+              {(leadId || waitingOnYou) && <RemoveButton who={{ thread }} name={contactName ?? 'Sender'} look="small" after={href(sp, { thread: undefined, leadq: undefined })} className="ml-auto" />}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto">

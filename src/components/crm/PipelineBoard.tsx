@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { setStage } from '@/app/actions/crm';
 import type { LeadCardView } from '@/lib/crm/present';
 import { STAGE_META, STAGES, type Stage } from '@/lib/crm/stages';
+import { RemoveButton } from './Remove';
 import { AttentionBadge, ContactButtons, ReminderBadge, StarMark } from './LeadBits';
 
 type Columns = Partial<Record<Stage, LeadCardView[]>>;
@@ -40,7 +41,7 @@ export function PipelineBoard({ columns, totals, stages }: { columns: Columns; t
           {error}
         </p>
       )}
-      <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0">
+      <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
         {stages.map((s) => {
           const m = STAGE_META[s];
           const list = cols[s] ?? [];
@@ -82,6 +83,7 @@ export function PipelineBoard({ columns, totals, stages }: { columns: Columns; t
                       }}
                       className={`group accent-bar tint-${s} relative cursor-grab rounded-xl bg-white p-3 shadow-[var(--shadow-card)] ring-1 ring-line active:cursor-grabbing ${l.lane ? `ring-grad lane-${l.lane}` : ''}`}
                     >
+                      <RemoveButton who={{ leadIds: [l.id] }} name={name} className="float-right -mr-1.5 -mt-1.5" />
                       <Link href={`/leads/${l.id}`} className="block">
                         <span className="flex items-center gap-1.5">
                           <span className="truncate text-[13.5px] font-semibold text-ink group-hover:text-brand">{name}</span>

@@ -52,7 +52,7 @@ function threadsCte(scopeSql: (alias: string) => string[]): string {
   return `
   m as (
     select m.thread_key, m.folder, m.direction, m.kind, m.sent_at, m.lead_id, m.campaign_id, m.suggested_lead_id, m.match_method,
-           m.needs_followup, m.send_attempt_id, coalesce(m.message_id, m.id::text) as mkey,
+           m.needs_followup, m.send_attempt_id, m.counterpart, coalesce(m.message_id, m.id::text) as mkey,
            case when m.direction = 'inbound' and m.kind in ('message', 'auto_reply') then ${emailIntentSql('m')} end as it,
            (m.folder ~* '(^|[./])(spam|junk)') as in_spam,
            (m.folder ~* '(^|[./])(trash|deleted)') as in_trash,
@@ -87,6 +87,7 @@ function threadsCte(scopeSql: (alias: string) => string[]): string {
            coalesce(bool_or(needs_followup), false) as flagged,
            (array_agg(lead_id order by sent_at desc nulls last) filter (where lead_id is not null))[1] as lead_id,
            (array_agg(campaign_id order by sent_at desc nulls last) filter (where campaign_id is not null))[1] as campaign_id,
+           array_agg(distinct lower(counterpart)) filter (where direction = 'inbound' and counterpart is not null) as people,
            (array_agg(suggested_lead_id order by sent_at desc nulls last) filter (where suggested_lead_id is not null))[1] as suggested_lead_id
       from m join mo on mo.thread_key = m.thread_key group by m.thread_key),
   w as (
@@ -100,7 +101,10 @@ function threadsCte(scopeSql: (alias: string) => string[]): string {
       from t
       left join inbox_threads s on s.thread_key = t.thread_key
       left join (select thread_key, max(coalesce(sent_at, created_at)) as at from mail_replies
-                  where status in ('sent', 'sending', 'unknown') group by thread_key) r on r.thread_key = t.thread_key),
+                  where status in ('sent', 'sending', 'unknown') group by thread_key) r on r.thread_key = t.thread_key
+     -- Not a lead: the conversation stays out of every view (src/lib/crm/removed.ts).
+     where not exists (select 1 from leads x where x.id = t.lead_id and x.removed_at is not null)
+       and not (t.lead_id is null and exists (select 1 from removed_people x where x.kind = 'email' and x.value = any(t.people)))),
   v as (
     select w.*, (w.awaiting and coalesce(w.open_intent, 'other') in ${NEEDS_YOU_SQL}) as needs_you,
            (w.awaiting and coalesce(w.open_intent, 'other') not in ${NEEDS_YOU_SQL}) as screened
@@ -444,7 +448,7 @@ export async function leadSearch(term: string): Promise<{ id: number; name: stri
   const t = `%${term.trim().toLowerCase()}%`;
   return q(
     `select l.id, l.name, l.email_norm as email, c.name as "campaignName" from leads l join campaigns c on c.id = l.campaign_id
-      where lower(coalesce(l.name,'')) like $1 or coalesce(l.email_norm,'') like $1 or l.source_row_key ilike $1
+      where l.removed_at is null and (lower(coalesce(l.name,'')) like $1 or coalesce(l.email_norm,'') like $1 or l.source_row_key ilike $1)
       order by l.sends_accepted desc, l.id limit 20`,
     [t],
   );

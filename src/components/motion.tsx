@@ -73,8 +73,8 @@ export function Stagger({ children, className }: { children: ReactNode[]; classN
  * Counts up to `value` instead of popping in. Real numbers only — this never invents data, it only
  * animates the same figure the server computed. Jumps straight to the value under reduced motion.
  */
-export function AnimatedNumber({ value, format }: { value: number; format?: (n: number) => string }) {
-  const fmt = format ?? ((n: number) => new Intl.NumberFormat('en-IN').format(Math.round(n)));
+export function AnimatedNumber({ value }: { value: number }) {
+  const fmt = (n: number) => new Intl.NumberFormat('en-IN').format(Math.round(n));
   const spring = useSpring(0, { stiffness: 120, damping: 20, mass: 0.6 });
   const display = useTransform(spring, (v) => fmt(v));
   const first = useRef(true);

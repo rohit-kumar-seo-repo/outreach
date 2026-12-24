@@ -103,7 +103,7 @@ export function TemplateEditor({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <div className="card space-y-3 p-4">
+      <div className="card min-w-0 space-y-3 p-4">
         <label className="block">
           <span className="mb-1 block text-[12px] font-medium text-ink-2">Template name</span>
           <input className="field w-full" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} />
@@ -138,21 +138,21 @@ export function TemplateEditor({
           <p className="text-[11px] text-ink-3">Sent with the message as an image, document or video — whatever WAHA accepts for that file type.</p>
           {!hasAttachment || mediaId ? (
             <div className="flex flex-wrap items-center gap-2">
-              <input ref={fileRef} type="file" accept={ACCEPT} onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])} className="text-[12px]" />
+              <input ref={fileRef} type="file" accept={ACCEPT} onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])} className="min-h-10 w-full min-w-0 text-[13px] file:mr-3 file:min-h-9 file:rounded-lg file:border file:border-line-strong file:bg-white file:px-3 file:text-[13px] file:font-medium" />
               {uploading && <span className="text-[12px] text-ink-3">Uploading…</span>}
             </div>
           ) : null}
           {mediaLabel && (
             <p className="flex items-center gap-2 text-[12px] text-good-text">
               {mediaLabel} ({mediaKind})
-              <button type="button" className="link text-[11px]" onClick={removeAttachment}>
+              <button type="button" className="link min-h-9 text-[13px]" onClick={removeAttachment}>
                 Remove
               </button>
             </p>
           )}
           {!mediaId && (
             <>
-              <button type="button" className="link text-[11px]" onClick={() => setUseUrlInstead((v) => !v)}>
+              <button type="button" className="link min-h-9 text-left text-[13px]" onClick={() => setUseUrlInstead((v) => !v)}>
                 {useUrlInstead ? 'Upload a file instead' : "…or link a file you already host"}
               </button>
               {useUrlInstead && (
@@ -162,7 +162,7 @@ export function TemplateEditor({
                     <option value="document">Document</option>
                     <option value="video">Video</option>
                   </select>
-                  <input className="field flex-1" placeholder="https://…" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} />
+                  <input className="field min-w-0 flex-1" placeholder="https://…" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} />
                 </div>
               )}
             </>
@@ -185,7 +185,7 @@ export function TemplateEditor({
           Preview{Object.keys(sampleFields).length > 1 ? ' — using a real lead, editable below' : ' — no WhatsApp leads loaded yet, so these are blank'}
         </p>
         {fieldKeys.length > 0 && (
-          <div className="mb-3 grid max-h-56 grid-cols-2 gap-2 overflow-y-auto pr-1">
+          <div className="mb-3 grid max-h-56 grid-cols-1 gap-2 min-[420px]:grid-cols-2 overflow-y-auto pr-1">
             {fieldKeys.map((k) => (
               <label key={k} className="block">
                 <span className="mb-0.5 block truncate text-[10.5px] uppercase tracking-wide text-ink-3" title={k}>

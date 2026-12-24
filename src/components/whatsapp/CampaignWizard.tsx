@@ -115,13 +115,13 @@ export function CampaignWizard({ templates, sessions }: { templates: WaTemplate[
             ))}
           </div>
           <div className="flex gap-3">
-            <label className="block">
+            <label className="block min-w-0 flex-1 sm:flex-none">
               <span className="mb-1 block text-[12px] text-ink-2">From</span>
-              <input type="time" className="field" value={startLocal} onChange={(e) => setStartLocal(e.target.value)} />
+              <input type="time" className="field w-full min-w-0" value={startLocal} onChange={(e) => setStartLocal(e.target.value)} />
             </label>
-            <label className="block">
+            <label className="block min-w-0 flex-1 sm:flex-none">
               <span className="mb-1 block text-[12px] text-ink-2">To</span>
-              <input type="time" className="field" value={endLocal} onChange={(e) => setEndLocal(e.target.value)} />
+              <input type="time" className="field w-full min-w-0" value={endLocal} onChange={(e) => setEndLocal(e.target.value)} />
             </label>
           </div>
         </div>

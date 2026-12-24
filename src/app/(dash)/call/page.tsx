@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, MessageCircle, PartyPopper, PhoneCall, SkipForward, StickyNote, X } from 'lucide-react';
 import { CallButton, CallLogger } from '@/components/crm/CallMode';
+import { RemoveButton } from '@/components/crm/Remove';
 import { AttentionBadge, Avatar, IntentBadge, ReminderBadge, StageBadge } from '@/components/crm/LeadBits';
 import { one } from '@/lib/db';
 import { present } from '@/lib/crm/present';
@@ -31,14 +32,14 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
   return (
     <div className="mx-auto max-w-xl">
       <div className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-tight text-ink">
-            <span className="grad-call flex h-8 w-8 items-center justify-center rounded-xl">
-              <PhoneCall size={16} aria-hidden />
-            </span>
-            Call mode
-          </h1>
-          <p className="text-[13px] text-ink-3">{queue.length > 0 ? `${queue.length} to call · most urgent first` : 'Queue is empty'}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grad-call flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+            <PhoneCall size={18} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[24px] font-bold leading-tight tracking-tight text-ink">Call mode</h1>
+            <p className="text-[13px] text-ink-3">{queue.length > 0 ? `${queue.length} to call · most urgent first` : 'Queue is empty'}</p>
+          </div>
         </div>
         <Link href="/" className="icon-btn" aria-label="Exit call mode">
           <X size={20} aria-hidden />
@@ -117,6 +118,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
                   <SkipForward size={18} aria-hidden /> Skip
                 </Link>
               </div>
+              <RemoveButton who={{ leadIds: [lead.id] }} name={lead.name || lead.email || 'Lead'} look="large" className="w-full" />
             </div>
           </article>
 

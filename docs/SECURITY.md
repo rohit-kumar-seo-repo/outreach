@@ -42,6 +42,7 @@
   - A one-time key prevents a double send; the same text to the same chat is refused for 10 minutes.
   - Every attempt is stored in `wa_replies` and written to the audit log.
 - **Private WhatsApp chats**: a person who writes to a connected number and is not a lead is stored until you decide (see [WHATSAPP.md](WHATSAPP.md#new-people)). "Not a lead" deletes the messages after a day and keeps only the number and name, so the chat stays out. Undecided chats are deleted after 30 days. The switch per account turns this off. Texts, names and numbers are never written to the log.
+- **Removed people** ("Not a lead"): the address, number, Instagram name or chat id is kept in `removed_people` so the person stays out; nothing leaves the server. "Bring back" deletes it. Each removal and return is in the audit log by lead number, without names or addresses.
 - **WhatsApp campaign controls** (pause, daily cap, send window) are enforced by n8n calling the dashboard, not the other way round — see [WHATSAPP.md](WHATSAPP.md#the-send-gate) for exactly what that changed in the three send workflows and how to roll it back.
 - **Limits and alerts never change sending on their own.** A WhatsApp campaign's pause/cap/window is the one exception, and only once you set `INGEST_KEY` — see above. Email sending limits and alerts still never pause workflows, edit sheets or stop follow-ups.
 - **Mailbox access is otherwise read-only.**

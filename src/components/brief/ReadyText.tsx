@@ -54,7 +54,7 @@ export function useReadyText(ready: Ready | null, titled = false): ReadyText {
       <div className="flex min-h-9 flex-wrap items-center gap-x-0.5 text-[12.5px]">
         <span className={`mr-auto flex items-center gap-1.5 py-1 font-medium ${body !== '' && !untouched ? 'text-ink-3' : 'text-indigo-700'}`}>
           {!titled && <Sparkles size={14} className="shrink-0" aria-hidden />}
-          {body !== '' && !untouched ? 'Your version' : titled ? null : 'Ready reply'}
+          {body !== '' && !untouched ? 'Your version' : titled ? 'Check it, then send' : 'Ready reply'}
         </span>
         {undo !== null && undo !== body && !pending && (
           <button type="button" className="tool" onClick={() => { put(undo); setUndo(null); }}>

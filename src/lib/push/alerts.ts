@@ -77,7 +77,7 @@ async function collect(now: Date): Promise<void> {
   const calls = await q<{ ext: string; leadId: number; name: string | null; title: string | null; startsAt: Date; bookedAt: Date }>(
     `select i.ext_id as ext, i.lead_id as "leadId", l.name, i.title, i.starts_at as "startsAt", i.received_at as "bookedAt"
        from inbound_messages i join leads l on l.id = i.lead_id
-      where i.kind = 'booking' and i.status = 'accepted' and i.starts_at > $1::timestamptz
+      where i.kind = 'booking' and i.status = 'accepted' and i.starts_at > $1::timestamptz and l.removed_at is null
         and (i.received_at > $1::timestamptz - interval '${STALE_HOURS} hours' or i.starts_at <= $1::timestamptz + interval '${CALL_SOON_MINUTES} minutes')`,
     [now],
   );

@@ -62,7 +62,7 @@ export function FilterBar({
   };
 
   return (
-    <div className={`card mb-5 flex flex-wrap items-end gap-3 px-4 py-3 ${pending ? 'opacity-70' : ''}`} aria-busy={pending}>
+    <div className={`filters card mb-5 md:flex md:flex-wrap items-end gap-3 px-4 py-3 ${pending ? 'opacity-70' : ''}`} aria-busy={pending}>
       {show.range !== false && (
         <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-3">
           Date range
@@ -90,7 +90,7 @@ export function FilterBar({
       {show.campaign !== false && (
         <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-3">
           Campaign
-          <select className="field max-w-64" value={sp.get('campaign') ?? ''} onChange={(e) => set({ campaign: e.target.value })}>
+          <select className="field md:max-w-64" value={sp.get('campaign') ?? ''} onChange={(e) => set({ campaign: e.target.value })}>
             <option value="">All campaigns</option>
             {campaigns.map((c) => (
               <option key={c.value} value={c.value}>
@@ -116,7 +116,7 @@ export function FilterBar({
       {show.mailbox !== false && (
         <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-3">
           Mailbox
-          <select className="field max-w-64" value={sp.get('mailbox') ?? ''} onChange={(e) => set({ mailbox: e.target.value })}>
+          <select className="field md:max-w-64" value={sp.get('mailbox') ?? ''} onChange={(e) => set({ mailbox: e.target.value })}>
             <option value="">All mailboxes</option>
             {mailboxes
               .filter((m) => !sp.get('domain') || m.endsWith(`@${sp.get('domain')}`))

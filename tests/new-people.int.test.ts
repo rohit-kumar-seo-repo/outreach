@@ -47,7 +47,7 @@ d('new people on WhatsApp', () => {
       if (u.pathname === '/api/sessions') return json([{ name: 'default', status: 'WORKING', me: { id: `${MINE}@c.us` } }]);
       return json({ error: 'not mocked' }, 404);
     });
-    await db.q('truncate leads, inbound_messages, lead_alerts, push_subscriptions, app_state, wa_messages, wa_contacts, wa_threads, wa_sessions, wa_not_leads, send_attempts, audit_log restart identity cascade');
+    await db.q('truncate leads, inbound_messages, lead_alerts, push_subscriptions, app_state, wa_messages, wa_contacts, wa_threads, wa_sessions, wa_not_leads, removed_people, send_attempts, audit_log restart identity cascade');
     await db.q(`insert into push_subscriptions (endpoint, p256dh, auth) values ('https://web.push.apple.com/x', 'k', 'a')`);
     await db.q(`insert into wa_sessions (name, status, phone) values ('default', 'WORKING', '${MINE}:12'), ('outreach2', 'WORKING', '919000000002')`);
     await (await import('@/lib/push/settings')).savePushSettings({ quiet: false, morning: false });
@@ -74,6 +74,7 @@ d('new people on WhatsApp', () => {
   };
   const people = async () => (await import('@/lib/whatsapp/new-people')).newPeople(10);
   const actions = () => import('@/app/actions/whatsapp');
+  const removing = () => import('@/app/actions/remove');
   const settle = async () => {
     await (await import('@/lib/sync/derive')).deriveLeads();
     await (await import('@/lib/push/alerts')).runLeadAlerts(new Date());
@@ -147,7 +148,7 @@ d('new people on WhatsApp', () => {
 
   it('"Not a lead": gone at once, stays out, deleted a day later, and can be shown again', async () => {
     await take(ASHA, 'Dinner tonight?', { name: 'Asha' });
-    await (await actions()).notALead(`${ASHA}@c.us`);
+    await (await removing()).removeWho({ chatId: `${ASHA}@c.us` });
     expect((await people()).total).toBe(0);
     expect(await views()).toMatchObject({ fresh: 0, all: 0 });
     expect(await take(ASHA, 'Hello??', { minutesAgo: 0 })).toBeNull();
@@ -155,12 +156,10 @@ d('new people on WhatsApp', () => {
     const { notLeads, tidyNewPeople } = await import('@/lib/whatsapp/new-people');
     expect(await notLeads()).toMatchObject([{ name: 'Asha', phone: ASHA }]);
     expect(await tidyNewPeople()).toBe(0); // you can still change your mind
-    const form = new FormData();
-    form.set('chatId', `${ASHA}@c.us`);
-    await (await actions()).showPersonAgain(form);
+    await (await removing()).bringBack({ chatId: `${ASHA}@c.us` });
     expect((await people()).total).toBe(1);
 
-    await (await actions()).notALead(`${ASHA}@c.us`);
+    await (await removing()).removeWho({ chatId: `${ASHA}@c.us` });
     await db.q(`update wa_not_leads set created_at = now() - interval '25 hours'`);
     expect(await tidyNewPeople()).toBe(1);
     expect(await db.q('select 1 from wa_messages')).toHaveLength(0);
@@ -225,14 +224,33 @@ d('new people on WhatsApp', () => {
     expect(await (await actions()).setNewPeopleOn('nope', false)).toEqual({ ok: false });
   });
 
-  it('a lead who turned out not to be one is taken off, but only when they wrote first', async () => {
+  it('a lead who wrote first and is removed: the chat is deleted a day later and stays out, unless you worked on them', async () => {
     await take(ASHA, 'Hi', { name: 'Asha' });
+    await take('919800000011', 'Hi', { name: 'Dev' });
     const { leadId } = (await (await actions()).itsALead('default', `${ASHA}@c.us`)) as { leadId: number };
-    const other = (await db.one<{ id: number }>(`insert into leads (campaign_id, source_row_key, name) select id, 'o1', 'Sheet Sam' from campaigns where slug = 'wa-dental-india' returning id`))!.id;
-    expect(await (await actions()).leadIsNotALead(other)).toMatchObject({ ok: false });
-    expect(await (await actions()).leadIsNotALead(leadId)).toEqual({ ok: true });
-    expect((await db.q<{ id: number }>('select id from leads')).map((r) => r.id)).toEqual([other]);
-    expect((await people()).total).toBe(0);
+    const kept = ((await (await actions()).itsALead('default', '919800000011@c.us')) as { leadId: number }).leadId;
+    await db.q(`insert into lead_activities (lead_id, kind, body, created_by) values ($1, 'note', 'Met at the market', 'you')`, [kept]);
+    expect(await (await removing()).removeWho({ leadIds: [leadId, kept] })).toMatchObject({ ok: true });
+    expect(await views()).toMatchObject({ needs: 0, all: 0 });
+    const { tidyRemoved } = await import('@/lib/crm/removed');
+    expect(await tidyRemoved()).toBe(0); // you can still change your mind
+    await db.q(`update leads set removed_at = now() - interval '25 hours'`);
+    expect(await tidyRemoved()).toBe(1);
+    expect((await db.q<{ id: number }>('select id from leads')).map((r) => r.id)).toEqual([kept]);
     expect(await take(ASHA, 'Hello?', { minutesAgo: 0 })).toBeNull();
+    expect((await people()).total).toBe(0);
+  });
+
+  it('a yes on a chat beats an earlier removal of the same number', async () => {
+    await take(ASHA, 'Hi', { name: 'Asha' });
+    const chat = { chatId: `${ASHA}@c.us` };
+    const { leadId } = (await (await actions()).itsALead('default', chat.chatId)) as { leadId: number };
+    await (await removing()).removeWho({ leadIds: [leadId] });
+    await db.q(`update leads set removed_at = now() - interval '2 days'`);
+    await (await import('@/lib/crm/removed')).tidyRemoved();
+    await (await removing()).bringBack(chat);
+    expect(await take(ASHA, 'I need a website now', { name: 'Asha', minutesAgo: 0 })).toBe('lead');
+    expect(await db.one('select removed_at from leads')).toEqual({ removed_at: null });
+    expect(await views()).toMatchObject({ needs: 1 });
   });
 });

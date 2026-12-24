@@ -64,7 +64,8 @@ const BASE_CTE = `
       left join leads l on l.id = c.lead_id
       left join campaigns cp on cp.id = c.campaign_id
       left join wa_sessions s on s.name = c.session
-      left join wa_threads wt on wt.session = c.session and wt.chat_id = c.chat_id)`;
+      left join wa_threads wt on wt.session = c.session and wt.chat_id = c.chat_id
+     where l.removed_at is null)`;
 
 const NEEDS_YOU_T = `(t.needs_reply and not t.new_person and coalesce(t.open_intent, 'other') in ${NEEDS_YOU_SQL})`;
 

@@ -24,14 +24,14 @@ export function InboundPanel({ item }: { item: InboundItem }) {
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white ${h.cls}`}>
           <h.icon size={18} aria-hidden />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
           <p className="text-[12.5px] text-ink-3">{item.kind === 'booking' && item.startsAt ? `Starts ${formatDateTime(item.startsAt)}` : formatDateTime(item.receivedAt)}</p>
         </div>
       </header>
       {item.kind !== 'booking' && item.body && <p className="mt-3 whitespace-pre-line rounded-2xl rounded-tl-sm bg-indigo-50/60 px-4 py-3 text-[14.5px] leading-relaxed text-ink ring-1 ring-indigo-100 [overflow-wrap:anywhere]">{item.body}</p>}
       {Object.keys(facts).length > 0 && (
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13.5px]">
+        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13.5px]">
           {Object.entries(facts).map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-ink-3">{k}</dt>
@@ -65,7 +65,7 @@ export function InboundPanel({ item }: { item: InboundItem }) {
         </>
       )}
       {item.kind === 'form' && link && (
-        <a href={link} target="_blank" rel="noopener noreferrer" className="link mt-3 inline-flex items-center gap-1 text-[12.5px]">
+        <a href={link} target="_blank" rel="noopener noreferrer" className="link mt-2 inline-flex min-h-9 items-center gap-1 text-[13px]">
           The page they wrote from <ExternalLink size={12} aria-hidden />
         </a>
       )}

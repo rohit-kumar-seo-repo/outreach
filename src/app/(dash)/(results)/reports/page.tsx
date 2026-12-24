@@ -19,7 +19,7 @@ export default function ReportsPage() {
     <>
       <PageHeader title="Reports & exports" subtitle="CSV exports of the data behind every dashboard number. Dates are in the dashboard timezone." />
       <Card title="Download CSV">
-        <form method="get" action="/api/export/campaigns" className="mb-4 flex flex-wrap items-end gap-2 text-[13px]" id="range">
+        <form method="get" action="/api/export/campaigns" className="filters mb-4 md:flex md:flex-wrap items-end gap-2 text-[13px]" id="range">
           <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-3">
             From
             <input type="date" name="from" defaultValue={from} className="field" />

@@ -201,7 +201,7 @@ export default async function CoveragePage() {
 
       <Card title="Summary by campaign" className="mt-4" pad={false}>
         <div className="overflow-x-auto">
-          <table className="table-compact w-full min-w-[900px]">
+          <table className="table-compact table-stack w-full md:min-w-[900px]">
             <thead>
               <tr>
                 <th>Campaign</th>
@@ -216,7 +216,7 @@ export default async function CoveragePage() {
               {campaigns.map((c) => (
                 <tr key={c.slug}>
                   <td className="font-medium">{c.name}</td>
-                  <td>
+                  <td data-l="Complete from" className="[&>div]:max-md:inline">
                     {c.completeFrom ? (
                       <>
                         {formatDate(c.completeFrom)}
@@ -226,10 +226,10 @@ export default async function CoveragePage() {
                       <span className="text-ink-3">Not yet: no n8n history or Sent-folder sync covers this campaign</span>
                     )}
                   </td>
-                  <td className="text-right tabular">{c.counts.complete}</td>
-                  <td className="text-right tabular">{c.counts.approximate}</td>
-                  <td className="text-right tabular">{c.counts.unknown}</td>
-                  <td className="text-right tabular" title="Sends recorded without any date (e.g. a sheet status with no date column). Counted in totals, never in daily numbers.">
+                  <td data-l="Complete" className="text-right tabular">{c.counts.complete}</td>
+                  <td data-l="Approximate" className="text-right tabular">{c.counts.approximate}</td>
+                  <td data-l="Unknown" className="text-right tabular">{c.counts.unknown}</td>
+                  <td data-l="Undated" className="text-right tabular" title="Sends recorded without any date (e.g. a sheet status with no date column). Counted in totals, never in daily numbers.">
                     {fmt(c.undated)}
                   </td>
                 </tr>

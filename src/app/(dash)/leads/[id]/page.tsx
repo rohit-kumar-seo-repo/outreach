@@ -40,7 +40,7 @@ import { emailThreadHref, leadWorkspace, waChatHref, type TimelineItem } from '@
 import { CALL_OUTCOMES, STAGE_META, isStage } from '@/lib/crm/stages';
 import { formatDate, formatDateTime } from '@/lib/time';
 import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
-import { LeadIsNotALead } from '@/components/whatsapp/NewPerson';
+import { BringBackButton, RemoveButton } from '@/components/crm/Remove';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
@@ -104,9 +104,9 @@ function Timeline({ items }: { items: TimelineItem[] }) {
             </span>
             <div className="min-w-0 flex-1 pt-1">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span className={`text-[13.5px] ${inbound ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>{titleFor(t)}</span>
-                  <span className="ml-2 whitespace-nowrap text-[11.5px] text-ink-3">{t.at ? formatDateTime(t.at) : 'time unknown'}</span>
+                  <span className="text-[11.5px] text-ink-3">{t.at ? formatDateTime(t.at) : 'time unknown'}</span>
                 </div>
                 {t.activityId && (t.kind === 'note' || t.kind === 'call') && <DeleteActivityButton id={t.activityId} />}
               </div>
@@ -120,7 +120,7 @@ function Timeline({ items }: { items: TimelineItem[] }) {
                   {t.meta && t.kind !== 'reply' && t.kind !== 'our_reply' && <span>{t.meta}</span>}
                   {t.meta && (t.kind === 'reply' || t.kind === 'our_reply') && <span className="truncate">Subject: {t.meta}</span>}
                   {t.href && (
-                    <Link href={t.href} className="font-medium text-brand hover:underline">
+                    <Link href={t.href} className="inline-flex min-h-8 items-center text-[12.5px] font-medium text-brand hover:underline">
                       Open conversation
                     </Link>
                   )}
@@ -183,8 +183,21 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <Link href="/leads" className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1.5 text-[13.5px] font-medium text-ink-2 hover:bg-white hover:text-ink">
           <ArrowLeft size={17} aria-hidden /> Leads
         </Link>
-        <StarButton leadId={l.id} starred={l.starred} />
+        <div className="flex items-center gap-1.5">
+          {!w.removedAt && <RemoveButton who={{ leadIds: [l.id] }} name={name} look="button" after="back" />}
+          <StarButton leadId={l.id} starred={l.starred} />
+        </div>
       </div>
+
+      {w.removedAt && (
+        <div className="card mb-3 flex items-center gap-3 px-4 py-3">
+          <p className="min-w-0 flex-1 text-[13.5px] leading-snug text-ink-2">
+            <strong className="block font-semibold text-ink">You removed this lead</strong>
+            It stays out of your lists, also when they write again.
+          </p>
+          <BringBackButton who={{ leadIds: [l.id] }} name={name} />
+        </div>
+      )}
 
       <header className="card overflow-hidden">
         <div className={`stage-wash tint-${l.stage ?? 'none'} p-4 sm:p-5`}>
@@ -211,15 +224,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </div>
           )}
           {(l.links.phoneLabel || l.email) && (
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-2">
+            <div className="mt-2 flex flex-wrap gap-x-5 text-[13.5px] text-ink-2">
               {l.links.phoneLabel && (
-                <a href={l.links.tel ?? undefined} className="flex items-center gap-1.5 hover:text-ink">
-                  <Phone size={13} aria-hidden /> {l.links.phoneLabel}
+                <a href={l.links.tel ?? undefined} className="flex min-h-9 items-center gap-1.5 hover:text-ink">
+                  <Phone size={14} className="shrink-0" aria-hidden /> {l.links.phoneLabel}
                 </a>
               )}
               {l.email && (
-                <a href={`mailto:${l.email}`} className="flex min-w-0 items-center gap-1.5 hover:text-ink">
-                  <Mail size={13} aria-hidden /> <span className="truncate">{l.email}</span>
+                <a href={`mailto:${l.email}`} className="flex min-h-9 min-w-0 items-center gap-1.5 hover:text-ink">
+                  <Mail size={14} className="shrink-0" aria-hidden /> <span className="truncate">{l.email}</span>
                 </a>
               )}
             </div>
@@ -328,7 +341,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                   {ready ? (ready.mode === 'checkin' ? 'A check-in, ready for you to check' : 'Reply ready for you to check') : 'Your reply'}
                 </span>
                 {(inWhatsApp || inEmail) && l.replyHref && (
-                  <Link href={l.replyHref} className="link shrink-0 text-[13px] font-medium">
+                  <Link href={l.replyHref} className="link -my-1.5 inline-flex min-h-9 shrink-0 items-center text-[13px] font-medium">
                     Open the chat
                   </Link>
                 )}
@@ -468,11 +481,6 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 {!w.presentInSource && <p className="mt-2 text-[12px] text-warn">This row is no longer in the sheet; its history is kept.</p>}
               </Panel>
             </Fold>
-          )}
-          {l.campaignSlug === WROTE_FIRST && (
-            <Panel>
-              <LeadIsNotALead leadId={l.id} name={name} />
-            </Panel>
           )}
         </aside>
       </div>

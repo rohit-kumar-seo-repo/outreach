@@ -24,7 +24,7 @@ export default async function TemplatesPage() {
         {templates.length === 0 ? (
           <EmptyState title="No templates yet">Create one to reuse across campaigns.</EmptyState>
         ) : (
-          <table className="table-compact w-full">
+          <table className="table-compact table-stack w-full">
             <thead>
               <tr>
                 <th>Name</th>
@@ -46,9 +46,9 @@ export default async function TemplatesPage() {
                   <td>
                     <Pill tone={t.kind === 'text' ? 'default' : 'brand'}>{t.kind}</Pill>
                   </td>
-                  <td className="text-ink-2">{t.usedByCampaigns.length ? t.usedByCampaigns.join(', ') : '—'}</td>
+                  <td data-l="Used by" className="text-ink-2">{t.usedByCampaigns.length ? t.usedByCampaigns.join(', ') : '—'}</td>
                   <td className="whitespace-nowrap text-ink-2">{formatDateTime(t.updatedAt)}</td>
-                  <td>
+                  <td data-end className="whitespace-nowrap">
                     <Link href={`/whatsapp/templates/${t.id}`} className="btn btn-sm">
                       Edit
                     </Link>{' '}

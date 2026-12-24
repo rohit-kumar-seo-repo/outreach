@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { ArrowLeft, Bot, CheckCheck, ExternalLink, MessageCircle, Phone, Sparkles, UserPlus, UserRound } from 'lucide-react';
-import { markWaHandled, showPersonAgain } from '@/app/actions/whatsapp';
+import { markWaHandled } from '@/app/actions/whatsapp';
+import { DismissableItem } from '@/components/crm/FocusActions';
+import { BringBackButton, RemoveButton } from '@/components/crm/Remove';
 import { IntentAvatar, IntentBadge, StageBadge } from '@/components/crm/LeadBits';
 import { NewPersonButtons } from '@/components/whatsapp/NewPerson';
 import { WaClassifyMenu } from '@/components/whatsapp/WaClassifyMenu';
@@ -95,14 +97,14 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
     <div className="card overflow-hidden lg:flex lg:h-[calc(100dvh-190px)] lg:min-h-[560px]">
       {/* Chat list */}
       <section className={`${openChat ? 'hidden lg:flex' : 'flex'} min-h-0 w-full flex-col border-line lg:w-[380px] lg:shrink-0 lg:border-r`} aria-label="Chats">
-        <div className="space-y-3 border-b border-line p-4">
-          <div className="grid grid-cols-[1.15fr_0.8fr_1.25fr] gap-1 rounded-2xl bg-slate-100 p-1" role="navigation" aria-label="Views">
+        <div className="space-y-3 border-b border-line p-3 min-[375px]:p-4">
+          <div className="grid grid-cols-[auto_auto_auto] gap-0.5 rounded-2xl sm:gap-1 bg-slate-100 p-1" role="navigation" aria-label="Views">
             {(['needs_you', 'new_people', 'screened'] as WaView[]).map((v) => (
               <Link
                 key={v}
                 href={hrefFor({ view: v === 'needs_you' ? undefined : v, openChat: undefined, openSession: undefined })}
                 aria-current={view === v ? 'page' : undefined}
-                className={`flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1 text-[13px] font-semibold ${view === v ? 'bg-white text-ink shadow-sm' : 'text-ink-2'}`}
+                className={`flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 text-[12px] font-semibold tracking-tight min-[375px]:gap-1.5 min-[375px]:tracking-normal min-[375px]:text-[13px] ${view === v ? 'bg-white text-ink shadow-sm' : 'text-ink-2'}`}
               >
                 {VIEW_LABELS[v]}
                 {counts[v] > 0 && (
@@ -118,7 +120,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                   key={v}
                   href={hrefFor({ view: v, openChat: undefined, openSession: undefined })}
                   aria-current={view === v ? 'page' : undefined}
-                  className="chip !min-h-8 !py-1 !text-[12px]"
+                  className="chip"
                 >
                   {VIEW_LABELS[v]}
                   {counts[v] > 0 && <span className="tabular opacity-70">{counts[v]}</span>}
@@ -139,7 +141,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                 const active = t.chatId === openChat && t.session === openSession;
                 const intent = t.needsReply ? (t.openIntent ?? t.lastIntent) : t.lastIntent;
                 return (
-                  <li key={`${t.session}:${t.chatId}`}>
+                  <DismissableItem key={`${t.session}:${t.chatId}`} className="relative">
                     <Link
                       href={hrefFor({ view: sp.view, openChat: t.chatId, openSession: t.session })}
                       className={`relative flex gap-3 px-4 py-3 transition-colors ${active ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}`}
@@ -158,7 +160,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                           </p>
                           {t.unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#25d366]" aria-label="Unread" />}
                         </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-1.5 pr-8">
                           {t.newPerson ? (
                             <>
                               <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11.5px] font-medium text-sky-700 ring-1 ring-inset ring-sky-200">
@@ -176,7 +178,12 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                         </div>
                       </div>
                     </Link>
-                  </li>
+                    {(t.leadId || t.newPerson) && (
+                      <span className="absolute bottom-2 right-2.5">
+                        <RemoveButton who={t.leadId ? { leadIds: [t.leadId] } : { chatId: t.chatId }} name={chatTitle(t)} after={active ? hrefFor({ openChat: undefined, openSession: undefined }) : undefined} />
+                      </span>
+                    )}
+                  </DismissableItem>
                 );
               })}
             </ul>
@@ -232,12 +239,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
               <div className="flex flex-col gap-2 border-b border-sky-100 bg-sky-50/80 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
                 <p className="text-[13.5px] font-medium text-ink">{context.notLead ? 'You said this is not a lead.' : 'They wrote to you first. Is it a lead?'}</p>
                 {context.notLead ? (
-                  <form action={showPersonAgain}>
-                    <input type="hidden" name="chatId" value={openChat} />
-                    <button type="submit" className="btn btn-sm">
-                      Show again
-                    </button>
-                  </form>
+                  <BringBackButton who={{ chatId: openChat }} name={title} />
                 ) : (
                   <NewPersonButtons session={openSession} chatId={openChat} name={title} inChat />
                 )}
@@ -250,6 +252,14 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                   <WaClassifyMenu session={openSession} chatId={openChat} />
                 </>
               )}
+              <form action={markWaHandled} className="ml-auto sm:order-last">
+                <input type="hidden" name="session" value={openSession} />
+                <input type="hidden" name="chatId" value={openChat} />
+                <input type="hidden" name="undo" value={context.handledAt ? '1' : '0'} />
+                <button type="submit" className={`btn btn-sm ${context.handledAt ? '' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
+                  <CheckCheck size={14} aria-hidden /> {context.handledAt ? 'Reopen' : 'Done'}
+                </button>
+              </form>
               {context.phone && (
                 <a href={`https://wa.me/${context.phone}`} target="_blank" rel="noreferrer noopener" className="btn btn-sm" title="Open in your WhatsApp app">
                   <ExternalLink size={13} aria-hidden /> WhatsApp app
@@ -260,14 +270,7 @@ export default async function WaInboxPage({ searchParams }: { searchParams: Prom
                   <UserRound size={13} aria-hidden /> Lead
                 </Link>
               )}
-              <form action={markWaHandled} className="ml-auto">
-                <input type="hidden" name="session" value={openSession} />
-                <input type="hidden" name="chatId" value={openChat} />
-                <input type="hidden" name="undo" value={context.handledAt ? '1' : '0'} />
-                <button type="submit" className={`btn btn-sm ${context.handledAt ? '' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
-                  <CheckCheck size={14} aria-hidden /> {context.handledAt ? 'Reopen' : 'Done'}
-                </button>
-              </form>
+              {context.leadId && <RemoveButton who={{ leadIds: [context.leadId] }} name={title} look="small" after={hrefFor({ openChat: undefined, openSession: undefined })} />}
             </div>
 
             {/* Messages */}

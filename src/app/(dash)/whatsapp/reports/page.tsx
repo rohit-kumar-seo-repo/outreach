@@ -26,7 +26,7 @@ export default async function WaReportsPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader title="Reports" subtitle="Filtered by campaign, account and date. Every count here is a real recorded event." />
 
-      <form className="card mb-4 flex flex-wrap items-end gap-3 px-4 py-3" method="get">
+      <form className="filters card mb-4 md:flex md:flex-wrap items-end gap-3 px-4 py-3" method="get">
         <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-3">
           Campaign
           <select name="campaign" defaultValue={campaign ?? ''} className="field">
@@ -174,7 +174,7 @@ export default async function WaReportsPage({ searchParams }: { searchParams: Pr
           ) : (
             <div className="text-[13px]">
               <div className="text-2xl font-semibold tabular">
-                {report.responseTimeHours.median !== null ? <AnimatedNumber value={report.responseTimeHours.median} format={(n) => `${n.toFixed(1)}h`} /> : '—'}
+                {report.responseTimeHours.median !== null ? <span className="tabular">{report.responseTimeHours.median.toFixed(1)}h</span> : '—'}
               </div>
               <div className="text-ink-2">Median, from {fmt(report.responseTimeHours.sampleSize)} replied lead(s).</div>
             </div>

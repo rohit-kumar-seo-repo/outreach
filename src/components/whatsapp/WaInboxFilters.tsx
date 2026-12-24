@@ -28,7 +28,7 @@ export function WaInboxFilters({ accounts, campaigns, children }: { accounts: st
     <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
       <input
         type="search"
-        placeholder="Search name, number, message…"
+        placeholder="Name, number or text"
         className="field min-w-0 flex-1 py-1 text-[12.5px]"
         defaultValue={sp.get('q') ?? ''}
         onKeyDown={(e) => {

@@ -245,7 +245,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             </dl>
           </Card>
 
-          <Card title="Integrations" subtitle="Connection and last successful sync" actions={<Link href="/integrations" className="link text-xs">Details</Link>}>
+          <Card title="Integrations" subtitle="Connection and last successful sync" actions={<Link href="/integrations" className="link -my-1.5 inline-flex min-h-9 items-center text-[13px]">Details</Link>}>
             <ul className="space-y-2 text-[13px]">
               {[
                 ['n8n send events', n8n],

@@ -1,6 +1,7 @@
 // Fills a *preview* database with clearly fake sample data so the layout can be reviewed
 // before any real source is connected. Refuses to run against anything that is not
 // explicitly a preview database.
+import { removeLeads } from '../lib/crm/removed';
 import { env } from '../lib/env';
 import { pool, q } from '../lib/db';
 import { migrate } from '../lib/migrate';
@@ -28,7 +29,7 @@ async function main() {
   }
   await migrate();
   await syncRegistry();
-  await q(`truncate leads, send_attempts, mail_messages, bounces, wa_messages, wa_sessions, wa_contacts, wa_threads, wa_not_leads, suppressions, sync_runs, integration_errors, mail_folders restart identity cascade`);
+  await q(`truncate leads, send_attempts, mail_messages, bounces, wa_messages, wa_sessions, wa_contacts, wa_threads, wa_not_leads, removed_people, suppressions, sync_runs, integration_errors, mail_folders restart identity cascade`);
   const reg = registry();
   const now = Date.now();
   const cities = ['Sample City A', 'Sample City B', 'Sample City C'];
@@ -371,6 +372,10 @@ async function main() {
     }),
   ]);
   await deriveLeads();
+  // Two people you removed: they show on the Removed list only.
+  const out = await q<{ id: number }>(`select id from leads where stage is null and last_reply_at is not null order by last_reply_at limit 2`);
+  await removeLeads(out.map((r) => r.id), 'preview');
+
   // Ready replies: what the AI would have written for some of the waiting leads (the rest show the built-in ones).
   const briefs: Record<string, [string, string][]> = {
     whatsapp: [

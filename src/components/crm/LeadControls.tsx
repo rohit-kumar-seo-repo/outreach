@@ -214,7 +214,7 @@ export function ReminderPicker({ leadId, current }: { leadId: number; current: s
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-[13px] text-ink-2">{current ? <>Reminder: <strong className="font-semibold text-ink">{current}</strong></> : 'No reminder set'}</span>
         {current && (
-          <button type="button" className="text-[12.5px] font-medium text-ink-3 hover:text-critical" disabled={pending} onClick={() => run(() => setReminder(leadId, 'clear'))}>
+          <button type="button" className="-my-2 min-h-9 px-1 text-[13px] font-medium text-ink-3 hover:text-critical" disabled={pending} onClick={() => run(() => setReminder(leadId, 'clear'))}>
             Clear
           </button>
         )}
@@ -290,14 +290,14 @@ export function LogCallPanel({
         <h3 className="text-[14px] font-semibold text-ink">{prompted ? 'How did the call go?' : 'Log a call'}</h3>
         <Saved show={done} />
       </div>
-      <div className={`grid grid-cols-2 gap-2 ${big ? '' : 'sm:grid-cols-4'}`}>
+      <div className={`grid grid-cols-2 gap-2 ${big ? '' : 'sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4'}`}>
         {(Object.keys(CALL_OUTCOMES) as CallOutcome[]).map((o) => (
           <button
             key={o}
             type="button"
             aria-pressed={outcome === o}
             onClick={() => choose(o)}
-            className={`rounded-xl border px-3 text-left transition-colors active:scale-[0.98] ${big ? 'py-4 text-[15px]' : 'py-2.5 text-[13.5px]'} font-semibold ${
+            className={`whitespace-nowrap rounded-xl border px-2.5 text-center transition-colors active:scale-[0.98] ${big ? 'py-4 text-[15px]' : 'py-2.5 text-[13.5px]'} font-semibold ${
               outcome === o ? 'border-ink bg-ink text-white' : 'border-line-strong bg-white text-ink hover:bg-slate-50'
             }`}
           >

@@ -1,5 +1,5 @@
 // "To do": which leads are actually waiting on a person, and how soon. Everything else (people who
-// only said hi / thanks, auto-replies, no's, leads you already answered and are waiting on, leads
+// only said hi / thanks, auto-replies, no's, leads you removed, leads you already answered and are waiting on, leads
 // parked behind a future reminder, closed deals) stays out of the way.
 //
 // Server-only (reads the app timezone). First WHY a lead needs you:
@@ -68,6 +68,7 @@ const freshNowSql = `(${waitingSql} and ${URGENCY_SQL} = 'now' and not (l.is_dup
 /** SQL: 'reply' | 'due' | 'cold' | null for a lead (leads table aliased `l`). */
 export function attentionSql(): string {
   return `(case
+    when l.removed_at is not null then null
     when ${freshNowSql} then 'reply'
     when l.manual_followup_at is not null and l.manual_followup_at < ${endOfTodaySqlLiteral()} then 'due'
     when l.manual_followup_at is not null then null
@@ -94,7 +95,7 @@ export function laneSql(): string {
 }
 
 /** SQL: only leads that can need you at all. Put it in front of the rules above so big lists stay fast. */
-export const MAY_NEED_YOU_SQL = `(l.last_reply_at is not null or l.manual_followup_at is not null or l.stage is not null)`;
+export const MAY_NEED_YOU_SQL = `(l.removed_at is null and (l.last_reply_at is not null or l.manual_followup_at is not null or l.stage is not null))`;
 
 /** SQL (a full select): how many people need you today (Now + Today). The number on the app icon, the Today tab and the morning message. */
 export function todoCountSql(): string {

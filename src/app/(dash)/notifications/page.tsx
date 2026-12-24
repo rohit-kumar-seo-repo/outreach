@@ -16,7 +16,7 @@ export default async function NotificationsPage() {
   ]);
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="text-[26px] font-bold tracking-tight text-ink">Phone alerts</h1>
+      <h1 className="text-[24px] font-bold tracking-tight text-ink">Phone alerts</h1>
       <p className="mb-5 mt-1 text-[14px] text-ink-2">Your phone buzzes only for leads in Now, plus one message in the morning.</p>
       <PhoneAlertsPanel
         publicKey={keys.publicKey}

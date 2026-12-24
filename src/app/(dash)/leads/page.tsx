@@ -1,13 +1,15 @@
 import Link from 'next/link';
-import { Download } from 'lucide-react';
+import { Download, UserX } from 'lucide-react';
 import { LeadList } from '@/components/crm/LeadList';
 import { LeadFilters } from '@/components/crm/LeadFilters';
+import { SelectLeads, SelectToggle } from '@/components/crm/Remove';
 import { PipelineBoard } from '@/components/crm/PipelineBoard';
 import { EmptyState, fmt } from '@/components/ui';
 import { campaignOptions } from '@/lib/metrics/campaigns';
 import { presentAll } from '@/lib/crm/present';
 import { isLane, LANE_META, LANES } from '@/lib/crm/attention';
 import { isChannel, listPipeline, stageCounts, type PipelineQuery, type PipelineView } from '@/lib/crm/queries';
+import { removedList } from '@/lib/crm/removed';
 import { OPEN_STAGES, STAGES, STAGE_META, isStage, type Stage } from '@/lib/crm/stages';
 import { LEAD_STATUS } from '@/components/status';
 
@@ -46,12 +48,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const board = sp.mode === 'board' && view !== 'contacts' && view !== 'focus';
   const boardStages: Stage[] = view === 'all' || view === 'open' ? [...OPEN_STAGES, 'won'] : isStage(view) ? [view] : OPEN_STAGES;
 
-  const [counts, campaigns, data] = await Promise.all([
+  const [counts, campaigns, data, removed] = await Promise.all([
     stageCounts(base),
     campaignOptions(),
     board
       ? Promise.all(boardStages.map((s) => listPipeline({ ...base, view: s, limit: 40 }).then((r) => [s, r] as const)))
       : listPipeline({ ...base, view, lane, limit: PAGE, offset: (page - 1) * PAGE }),
+    removedList('', 1),
   ]);
   const openTotal = OPEN_STAGES.reduce((n, s) => n + counts[s], 0);
   const tabs: { key: PipelineView; label: string; n: number; dot?: string }[] = [
@@ -72,17 +75,20 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   }
 
   return (
-    <>
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">Leads</h1>
+    <SelectLeads key={qs(sp, {})} ids={list?.map((l) => l.id) ?? []}>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[24px] font-bold tracking-tight text-ink">Leads</h1>
           <p className="mt-0.5 text-[13.5px] text-ink-2">
-            {view === 'focus' ? (lane ? `${LANE_META[lane].title}: ${LANE_META[lane].help}` : 'Everyone who needs you, most urgent first. Mark them done as you go.') : view === 'contacts' ? 'Everyone in your lists, also those who never replied.' : 'Everyone who answered. Tap a status to change it, or a lead to open it.'}
+            {view === 'focus' ? (lane ? `${LANE_META[lane].title}: ${LANE_META[lane].help}` : 'Everyone who needs you, most urgent first. Mark them done as you go.') : view === 'contacts' ? 'Everyone in your lists, also those who never replied.' : 'Everyone who answered. Tap the cross on anyone who is not a lead.'}
           </p>
         </div>
-        <a className="btn hidden sm:inline-flex" href={`/api/export/leads${qs(sp, {}).replace('/leads', '')}`}>
-          <Download size={15} aria-hidden /> Export
-        </a>
+        <div className="flex shrink-0 items-center gap-2 pt-1">
+          <a className="btn hidden sm:inline-flex" href={`/api/export/leads${qs(sp, {}).replace('/leads', '')}`}>
+            <Download size={15} aria-hidden /> Export
+          </a>
+          {!!list?.length && <SelectToggle />}
+        </div>
       </div>
 
       <div className="pb-3">
@@ -169,6 +175,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </EmptyState>
         </div>
       )}
-    </>
+      {removed.total > 0 && (
+        <p className="mt-6 text-center">
+          <Link href="/leads/removed" className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-ink-3 hover:bg-white hover:text-ink">
+            <UserX size={15} aria-hidden /> Removed ({fmt(removed.total)})
+          </Link>
+        </p>
+      )}
+    </SelectLeads>
   );
 }

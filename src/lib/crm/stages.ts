@@ -80,7 +80,7 @@ export const STAGE_OUTCOME: Partial<Record<Stage, 'qualified' | 'meeting_booked'
 export const CALL_OUTCOMES = {
   connected: { label: 'Spoke', help: 'You talked to them.' },
   no_answer: { label: 'No answer', help: 'Rang out or switched off.' },
-  busy: { label: 'Busy / call back', help: 'They asked you to call later, or the line was busy.' },
+  busy: { label: 'Call back later', help: 'They asked you to call later, or the line was busy.' },
   wrong_number: { label: 'Wrong number', help: 'Number is wrong or not theirs.' },
 } as const;
 export type CallOutcome = keyof typeof CALL_OUTCOMES;
@@ -100,10 +100,11 @@ export type ReminderPick = keyof typeof REMINDER_PICKS;
  * SQL for a lead's pipeline stage. Explicit stage wins; otherwise a lead whose reply needs you
  * (interested, a question, wants a call, later, or anything substantive) is "new", one that said
  * no / unsubscribe is "lost", and one that only sent a greeting, "thanks" or an auto-reply stays out
- * of the pipeline (null), as do leads that never replied. `reply_intent` already folds in any manual
+ * of the pipeline (null), as do leads that never replied and leads you removed. `reply_intent` already folds in any manual
  * classification (see src/lib/crm/intent.ts). Expects the leads table aliased as `l`.
  */
 export const STAGE_SQL = `(case
+  when l.removed_at is not null then null
   when l.stage is not null then l.stage
   when l.last_reply_at is null then null
   when l.suppressed or l.reply_intent in ('not_interested', 'unsubscribe') or l.reply_sentiment in ('not_interested', 'unsubscribe') then 'lost'

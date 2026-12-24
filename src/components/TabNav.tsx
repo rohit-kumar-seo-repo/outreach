@@ -27,7 +27,7 @@ export function TabNav({ tabs, label, tone = 'brand' }: { tabs: Tab[]; label: st
               key={t.href}
               href={t.href}
               aria-current={active ? 'page' : undefined}
-              className={`relative whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${active ? 'text-white' : 'text-ink-2 hover:text-ink'}`}
+              className={`relative flex min-h-10 items-center whitespace-nowrap rounded-xl px-3.5 text-[13.5px] font-semibold transition-colors ${active ? 'text-white' : 'text-ink-2 hover:text-ink'}`}
             >
               {active && <motion.span layoutId={`tab-active-${label}`} className={`absolute inset-0 rounded-xl ${pill}`} transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
               <span className="relative">{t.label}</span>

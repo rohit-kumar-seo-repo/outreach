@@ -185,7 +185,7 @@ function whereFor(opts: PipelineQuery, p: Params, withView = true): string[] {
     if (opts.view === 'focus') where.push(MAY_NEED_YOU_SQL, opts.lane ? `${laneSql()} = ${p.add(opts.lane)}` : `${attentionSql()} is not null`);
     else if (opts.view === 'open') where.push(`${STAGE_SQL} = any(${p.add(OPEN_STAGES)})`);
     else if (opts.view === 'all') where.push(`${STAGE_SQL} is not null`);
-    else if (opts.view === 'contacts') where.push('(l.present_in_source or l.sends_accepted > 0)');
+    else if (opts.view === 'contacts') where.push('l.removed_at is null and (l.present_in_source or l.sends_accepted > 0)');
     else where.push(`${STAGE_SQL} = ${p.add(opts.view)}`);
   }
   // (Focus applies its own duplicate rule: a due reminder on a duplicate still shows.)
@@ -324,9 +324,9 @@ export async function todayData(): Promise<TodayData> {
                    or (l.last_call_at at time zone $1)::date = (now() at time zone $1)::date
                    or (l.needs_reply_at is not null and l.last_outbound_at > l.needs_reply_at
                        and (l.last_outbound_at at time zone $1)::date = (now() at time zone $1)::date)) as done,
-              (select count(*)::int from leads where stage = 'won' and date_trunc('month', stage_changed_at at time zone $1) = date_trunc('month', now() at time zone $1)) as won,
-              (select sum(deal_value)::float8 from leads where stage = 'won' and date_trunc('month', stage_changed_at at time zone $1) = date_trunc('month', now() at time zone $1)) as won_value,
-              (select mode() within group (order by deal_currency) from leads where stage = 'won' and deal_currency is not null) as currency,
+              (select count(*)::int from leads where stage = 'won' and removed_at is null and date_trunc('month', stage_changed_at at time zone $1) = date_trunc('month', now() at time zone $1)) as won,
+              (select sum(deal_value)::float8 from leads where stage = 'won' and removed_at is null and date_trunc('month', stage_changed_at at time zone $1) = date_trunc('month', now() at time zone $1)) as won_value,
+              (select mode() within group (order by deal_currency) from leads where stage = 'won' and removed_at is null and deal_currency is not null) as currency,
               (select max(last_success_at) from sources) as last_sync,
               (select count(*)::int from alerts where resolved_at is null and acknowledged_at is null) as alerts`,
       [env.timezone],
@@ -425,6 +425,8 @@ export interface LeadWorkspace {
   status: string;
   suppressed: boolean;
   suppressionReason: string | null;
+  /** Set while you have removed this lead: it shows on its own page only. */
+  removedAt: Date | null;
   presentInSource: boolean;
   sendsAccepted: number;
   followupsAccepted: number;
@@ -457,6 +459,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
       status: string;
       suppressed: boolean;
       suppressionReason: string | null;
+      removedAt: Date | null;
       presentInSource: boolean;
       sendsAccepted: number;
       followupsAccepted: number;
@@ -469,7 +472,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
   >(
     `select ${cardCols()}, l.stage_source as "stageSource", l.stage_changed_at as "stageChangedAt", l.website, l.country,
             s.name as "sourceName", s.external_url as "sourceUrl", l.source_row_number as "rowNumber", l.sheet_status as "sheetStatus",
-            l.status, l.suppressed, l.suppression_reason as "suppressionReason", l.present_in_source as "presentInSource",
+            l.status, l.suppressed, l.suppression_reason as "suppressionReason", l.removed_at as "removedAt", l.present_in_source as "presentInSource",
             l.sends_accepted as "sendsAccepted", l.followups_accepted as "followupsAccepted", l.first_contacted_at as "firstContactedAt",
             l.next_followup_at as "nextFollowupAt", l.reply_sentiment as "replySentiment", l.raw, c.id as "campaignId"
        ${FROM} ${REPLY_JOIN} where l.id = $1`,
@@ -630,6 +633,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
     status: row.status,
     suppressed: row.suppressed,
     suppressionReason: row.suppressionReason,
+    removedAt: row.removedAt,
     presentInSource: row.presentInSource,
     sendsAccepted: row.sendsAccepted,
     followupsAccepted: row.followupsAccepted,

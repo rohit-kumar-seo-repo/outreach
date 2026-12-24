@@ -168,7 +168,7 @@ export default async function AlertsPage() {
           <EmptyState title="No resolved alerts yet" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-compact w-full min-w-[760px]">
+            <table className="table-compact table-stack w-full md:min-w-[760px]">
               <thead>
                 <tr>
                   <th>Alert</th>
@@ -187,8 +187,8 @@ export default async function AlertsPage() {
                     <td>
                       <Severity severity={a.severity} />
                     </td>
-                    <td className="whitespace-nowrap">{formatDateTime(a.firstSeenAt)}</td>
-                    <td className="whitespace-nowrap">{a.resolvedAt ? formatDateTime(a.resolvedAt) : '—'}</td>
+                    <td data-l="Opened" className="whitespace-nowrap">{formatDateTime(a.firstSeenAt)}</td>
+                    <td data-l="Resolved" className="whitespace-nowrap">{a.resolvedAt ? formatDateTime(a.resolvedAt) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

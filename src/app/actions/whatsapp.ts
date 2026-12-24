@@ -215,7 +215,7 @@ export async function markWaRead(session: string, chatId: string): Promise<void>
 }
 
 // ---------------------------------------------------------------------------------------------
-// New people: "It's a lead" / "Not a lead"
+// New people: "It's a lead" ("Not a lead" is in remove.ts)
 
 export type NewPersonResult = { ok: true; leadId?: number } | { ok: false; error: string };
 
@@ -234,31 +234,6 @@ export async function itsALead(session: string, chatId: string): Promise<NewPers
   await audit(actor, 'wa_new_person_lead', String(leadId));
   refreshPeople();
   return { ok: true, leadId };
-}
-
-export async function notALead(chatId: string): Promise<NewPersonResult> {
-  const actor = await guard();
-  if (!chatId) return { ok: false, error: 'This chat is not here any more.' };
-  await markNotLead(chatId, actor);
-  await audit(actor, 'wa_new_person_not_lead', '');
-  refreshPeople();
-  return { ok: true };
-}
-
-/** From the lead page: takes somebody who wrote first off the list again. */
-export async function leadIsNotALead(leadId: number): Promise<NewPersonResult> {
-  const actor = await guard();
-  if (!Number.isInteger(leadId) || !(await removeWroteFirstLead(leadId, actor))) return { ok: false, error: 'This lead came from somewhere else, so it stays. Set its stage to Lost instead.' };
-  await audit(actor, 'wa_lead_removed', String(leadId));
-  refreshPeople();
-  return { ok: true };
-}
-
-export async function showPersonAgain(form: FormData): Promise<void> {
-  const actor = await guard();
-  await showAgain(String(form.get('chatId') ?? ''));
-  await audit(actor, 'wa_not_lead_undone', '');
-  refreshPeople();
 }
 
 /** Show or leave out new people who write to one of your numbers. */

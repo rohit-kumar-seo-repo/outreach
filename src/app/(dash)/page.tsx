@@ -229,7 +229,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <>
       {/* Midnight hero: what needs you, how far along you are, and the one big button for when you are free or on the road. */}
       <Reveal>
-        <section className="hero -mx-1 px-5 pb-5 pt-5 sm:mx-0 sm:px-7 sm:pb-6 sm:pt-6">
+        <section className="hero px-5 pb-5 pt-5 sm:mx-0 sm:px-7 sm:pb-6 sm:pt-6">
           <span className="hero-blob -left-16 -top-12 h-48 w-48 bg-indigo-500" aria-hidden />
           <span className="hero-blob -right-10 top-8 h-40 w-40 bg-fuchsia-500 [animation-delay:-7s]" aria-hidden />
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-indigo-100/80">

@@ -3,6 +3,7 @@ import { AlarmClock, ArrowRight, CalendarCheck, MessageSquareText, PhoneCall, Re
 import type { LeadCardView } from '@/lib/crm/present';
 import { DismissableItem, FocusActions } from './FocusActions';
 import { StageMenu } from './LeadControls';
+import { RemoveButton, SelectCover } from './Remove';
 import { AttentionBadge, Avatar, ChannelDot, ContactButtons, IntentBadge, ReminderBadge, StageBadge, StarMark } from './LeadBits';
 
 const NEXT_ICON = { reply: Reply, call: PhoneCall, followup: AlarmClock, checkin: Snowflake, post: MessageSquareText, meeting: CalendarCheck } as const;
@@ -35,7 +36,7 @@ function subline(l: LeadCardView): string {
 /**
  * A lead card. Colour-graded by stage (gradient avatar and left edge); a lead that needs you gets
  * a gradient ring in the colour of its list on Today. With `actions`, it also offers Done / Later and folds
- * away once dealt with (used for the lists on Today). With `statusMenu`, the stage chip changes the stage on a tap.
+ * away once dealt with (used for the lists on Today). The cross removes somebody who is not a lead. With `statusMenu`, the stage chip changes the stage on a tap.
  */
 export function LeadListItem({ lead, showStage = true, actions = false, statusMenu = false }: { lead: LeadCardView; showStage?: boolean; actions?: boolean; statusMenu?: boolean }) {
   const name = lead.name || lead.email || lead.links.phoneLabel || `Lead #${lead.id}`;
@@ -64,12 +65,13 @@ export function LeadListItem({ lead, showStage = true, actions = false, statusMe
       <div className="pointer-events-none relative z-10 flex gap-3 p-3.5 sm:p-4">
         <Avatar name={name} stage={lead.stage} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="flex min-w-0 items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <span className="truncate text-[15px] font-semibold text-ink">{name}</span>
               <StarMark on={lead.starred} />
             </span>
-            {lead.whenLabel && !(withActions && lead.attentionLabel) && <span className="ml-auto shrink-0 text-[11.5px] text-ink-3">{lead.whenLabel}</span>}
+            {lead.whenLabel && !(withActions && lead.attentionLabel) && <span className="shrink-0 text-[11.5px] text-ink-3">{lead.whenLabel}</span>}
+            <RemoveButton who={{ leadIds: [lead.id] }} name={name} className="-my-1.5 -mr-1.5" />
           </div>
           <div className="truncate text-[12.5px] text-ink-3">{subline(lead)}</div>
           {/* What they want in one line; their own words until that is written. */}
@@ -112,8 +114,12 @@ export function LeadListItem({ lead, showStage = true, actions = false, statusMe
       )}
     </>
   );
-  if (withActions) return <DismissableItem className={cls}>{body}</DismissableItem>;
-  return <li className={cls}>{body}</li>;
+  return (
+    <DismissableItem className={cls}>
+      {body}
+      <SelectCover id={lead.id} name={name} />
+    </DismissableItem>
+  );
 }
 
 export function LeadList({ leads, showStage, actions, statusMenu, narrow }: { leads: LeadCardView[]; showStage?: boolean; actions?: boolean; statusMenu?: boolean; /** In half a page: one column. */ narrow?: boolean }) {

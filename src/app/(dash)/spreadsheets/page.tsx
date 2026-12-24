@@ -102,7 +102,7 @@ export default async function SpreadsheetsPage() {
                 </div>
                 {r.columns && (
                   <details className="mt-3 text-[12px] text-ink-2">
-                    <summary className="cursor-pointer">Columns read from the sheet ({r.columns.length})</summary>
+                    <summary className="flex min-h-9 cursor-pointer items-center">Columns read from the sheet ({r.columns.length})</summary>
                     <p className="mt-1">{r.columns.join(' · ')}</p>
                     {missing.length > 0 && <p className="mt-1 text-critical">Expected but missing: {missing.join(', ')}</p>}
                   </details>

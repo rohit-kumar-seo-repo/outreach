@@ -64,7 +64,7 @@ export default async function IntegrationsPage() {
             {checklist.map((c) => (
               <li key={c.key} className="flex items-start gap-2">
                 {c.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-good-text" aria-label="set" /> : <CircleSlash size={16} className="mt-0.5 shrink-0 text-ink-3" aria-label="missing" />}
-                <div>
+                <div className="min-w-0 [overflow-wrap:anywhere]">
                   <code className="text-[12px]">{c.key}</code>
                   <div className="text-[12px] text-ink-2">{c.purpose}</div>
                 </div>
@@ -73,7 +73,7 @@ export default async function IntegrationsPage() {
           </ul>
         </Card>
         <Card title="Data sources" pad={false}>
-          <table className="table-compact w-full">
+          <table className="table-compact table-stack w-full">
             <thead>
               <tr>
                 <th>Source</th>
@@ -95,7 +95,7 @@ export default async function IntegrationsPage() {
                   <td>
                     <SyncState status={s.status} />
                   </td>
-                  <td className="whitespace-nowrap text-[12px] text-ink-2" title={s.lastSuccessAt ? formatDateTime(s.lastSuccessAt) : ''}>
+                  <td data-l="Last" className="whitespace-nowrap text-[12px] text-ink-2" title={s.lastSuccessAt ? formatDateTime(s.lastSuccessAt) : ''}>
                     {s.lastSuccessAt ? relativeTime(s.lastSuccessAt) : '—'}
                   </td>
                 </tr>
@@ -104,7 +104,7 @@ export default async function IntegrationsPage() {
           </table>
         </Card>
         <Card title="Mailboxes" subtitle="Header sync of every folder (Inbox, Sent, Spam, …)" pad={false}>
-          <table className="table-compact w-full">
+          <table className="table-compact table-stack w-full">
             <thead>
               <tr>
                 <th>Mailbox</th>
@@ -116,7 +116,7 @@ export default async function IntegrationsPage() {
             <tbody>
               {mailboxes.map((m) => (
                 <tr key={m.key}>
-                  <td>
+                  <td className="[overflow-wrap:anywhere]">
                     {m.name}
                     {m.lastError && m.status !== 'not_connected' && <div className="text-[11.5px] text-critical">{m.lastError}</div>}
                   </td>
@@ -124,7 +124,7 @@ export default async function IntegrationsPage() {
                   <td>
                     <SyncState status={m.status} />
                   </td>
-                  <td className="whitespace-nowrap text-[12px] text-ink-2">{m.lastSuccessAt ? relativeTime(m.lastSuccessAt) : '—'}</td>
+                  <td data-l="Last" className="whitespace-nowrap text-[12px] text-ink-2">{m.lastSuccessAt ? relativeTime(m.lastSuccessAt) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -138,7 +138,7 @@ export default async function IntegrationsPage() {
           {workflows.length === 0 ? (
             <EmptyState title="n8n not scanned yet">Set N8N_BASE_URL and N8N_API_KEY; the workflow scan runs hourly.</EmptyState>
           ) : (
-            <table className="table-compact w-full">
+            <table className="table-compact table-stack w-full">
               <thead>
                 <tr>
                   <th>Workflow</th>
@@ -156,7 +156,7 @@ export default async function IntegrationsPage() {
                     </td>
                     <td>{w.active ? <Pill tone="good">Active</Pill> : <Pill>Inactive</Pill>}</td>
                     <td>{w.tracked ? <Pill tone="brand">Tracked</Pill> : <Pill tone="warn">Not mapped</Pill>}</td>
-                    <td className="whitespace-nowrap text-[12px]">
+                    <td data-l="Last run" className="whitespace-nowrap text-[12px]">
                       {w.lastRunStatus ? (
                         <>
                           <Pill tone={w.lastRunStatus === 'success' ? 'good' : w.lastRunStatus === 'error' || w.lastRunStatus === 'crashed' ? 'critical' : 'default'}>
@@ -180,7 +180,7 @@ export default async function IntegrationsPage() {
         {errors.length === 0 ? (
           <EmptyState title="No open errors" />
         ) : (
-          <table className="table-compact w-full">
+          <table className="table-compact table-stack w-full">
             <thead>
               <tr>
                 <th>Source</th>
@@ -196,11 +196,11 @@ export default async function IntegrationsPage() {
                     <Pill tone={e.severity === 'error' ? 'critical' : 'warn'}>{e.severity}</Pill>
                     <div className="mt-1 text-ink-3">{e.sourceKey}</div>
                   </td>
-                  <td className="text-[12.5px]">{e.message}</td>
+                  <td className="text-[12.5px] [overflow-wrap:anywhere]">{e.message}</td>
                   <td className="whitespace-nowrap text-[12px] text-ink-2">
                     {e.occurrences}× · last {relativeTime(e.lastSeenAt)}
                   </td>
-                  <td>
+                  <td data-end>
                     <form action={resolveError}>
                       <input type="hidden" name="id" value={e.id} />
                       <button className="btn btn-sm">Resolve</button>
@@ -217,7 +217,7 @@ export default async function IntegrationsPage() {
         {runs.length === 0 ? (
           <EmptyState title="The sync worker has not run yet" />
         ) : (
-          <table className="table-compact w-full">
+          <table className="table-compact table-stack w-full">
             <thead>
               <tr>
                 <th>Job</th>
@@ -237,7 +237,7 @@ export default async function IntegrationsPage() {
                   <td>
                     <Pill tone={r.status === 'success' ? 'good' : r.status === 'skipped' ? 'default' : r.status === 'partial' ? 'warn' : r.status === 'running' ? 'brand' : 'critical'}>{r.status}</Pill>
                   </td>
-                  <td className="text-right text-[12px] tabular">
+                  <td data-l="Seen / written" className="text-right text-[12px] tabular">
                     {r.itemsSeen} / {r.itemsWritten}
                   </td>
                   <td className="max-w-md text-[12px] text-ink-2">{r.error ?? ''}</td>

@@ -6,8 +6,8 @@ import { Lift, Reveal } from './motion';
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <h1 className="text-[24px] font-bold tracking-tight text-ink [[data-section]_&]:text-[19px]">{title}</h1>
         {subtitle ? <p className="mt-1 text-sm text-ink-2">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -20,7 +20,7 @@ export function Card({ title, subtitle, actions, children, className = '', pad =
     <Reveal as="section" delay={0.04} className={`card ${className}`}>
       {title ? (
         <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
             {subtitle ? <p className="mt-0.5 text-xs text-ink-3">{subtitle}</p> : null}
           </div>

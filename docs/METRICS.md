@@ -169,7 +169,7 @@ The inbox groups mail into conversations (by In-Reply-To/References, else by add
 
 | View | Shows | Count in the menu |
 |---|---|---|
-| Needs you (default) | Waiting for you — the latest human message came from them; it is an outreach conversation (matched to a lead, a reply to mail you sent, or a likely match); you have not answered it since (inbox or webmail); not marked Done, not snoozed, not marked "Not outreach"; not spam — **and** at least one of their unanswered messages needs you (see Reply types) | All such conversations |
+| Needs you (default) | Waiting for you — the latest human message came from them; it is an outreach conversation (matched to a lead, a reply to mail you sent, or a likely match); you have not answered it since (inbox or webmail); not marked Done, not snoozed, not removed ("Not a lead"); not spam — **and** at least one of their unanswered messages needs you (see Reply types) | All such conversations |
 | Screened out | Waiting the same way, but every unanswered message is a "no", unsubscribe, bare greeting, "thanks"/"ok noted" or automatic reply | All such conversations |
 | Inbox | Conversations with mail received outside Spam/Trash, not snoozed | Unread |
 | Sent | Conversations with mail you sent | — |
@@ -179,7 +179,7 @@ The inbox groups mail into conversations (by In-Reply-To/References, else by add
 | Unmatched | Human mail not linked to a lead | Last 30 days |
 | Internal / automation | Reports, alerts and tests (see below) | Unread |
 
-- **Unmatched** = human mail with no lead; link it or mark it "Not outreach".
+- **Unmatched** = human mail with no lead; link it or tap "Not a lead" (see [Removed people](#removed-people)).
 - **Unread** is kept by the dashboard: opening a conversation marks it read here, and "Mark unread" undoes that. It starts from the mailbox's own flag, which the dashboard never changes.
 - **Internal / automation** mail is labelled automatically: anything exchanged with your own mailboxes or domains, with `ADMIN_EMAIL`, or with whoever receives your automated reports; subjects like "Daily Outreach Summary", "[Outreach alert]", "Test". It never counts as a reply, and sends to those addresses never count as outreach sends.
 - **Replying** sends from the mailbox that received the conversation by default. After a reply, the conversation leaves Needs you and the lead's status becomes "You replied". Follow-up dates stop as soon as a lead replies; the dashboard never schedules or sends follow-ups (your n8n sequences decide that from their sheets).
@@ -288,3 +288,17 @@ For each source:
 Each source card shows its column mapping and status rules, so you can check the numbers against the sheet yourself.
 
 Follow-up rows (Google Ads sheet LeadIDs ending in `-fu1`, `-fu2`, `-fu3`) are counted as steps of the lead they belong to, not as extra leads.
+
+## Removed people
+
+"Not a lead" (the cross on a card or row, the button on a lead, a chat or a mail, or Select on the Leads page for several at once)
+takes a person out of every list, count, inbox, scoreboard row and phone alert. Rules in `src/lib/crm/removed.ts`:
+
+- **Who it covers**: every lead with the same email address, phone number (last ten digits), Instagram name or WhatsApp chat, in all
+  campaigns. An address or number that more than ten leads share is taken for a switchboard: then only the lead you tapped goes.
+- **It lasts**: the person is remembered in `removed_people`. A database trigger keeps them out when a sheet is read again, a form is
+  filled in, or they turn up in a new campaign. If they write again they stay out; the Removed list says "Wrote again".
+- **Undo** for 8 seconds, or **Bring back** any time under Leads → Removed: stage, notes, reminders and messages are as they were.
+- **It does not change** the sheets, the mailboxes, WhatsApp or n8n. A campaign that is still writing to the person goes on; stop that
+  in the sheet, or with the suppression list for WhatsApp replies and flags.
+- Sent, bounce and reply rates in Results count what really happened, so they still include removed people.

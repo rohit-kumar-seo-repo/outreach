@@ -70,13 +70,13 @@ async function LiveCards({ numbers }: { numbers: CampaignNumbers[] }) {
                 ))}
               </dl>
               {first && <Bubble text={first} className="mt-3 max-h-40 overflow-hidden" />}
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 {n?.interested ? (
-                  <Link href={`/whatsapp/campaigns/${c.slug}`} className="btn btn-primary flex-1 justify-center">
+                  <Link href={`/whatsapp/campaigns/${c.slug}`} className="btn btn-primary flex-1 justify-center whitespace-nowrap">
                     See {fmt(n.interested)} interested
                   </Link>
                 ) : null}
-                <Link href={`/whatsapp/campaigns/${c.slug}?show=messages`} className="btn flex-1 justify-center">
+                <Link href={`/whatsapp/campaigns/${c.slug}?show=messages`} className="btn flex-1 justify-center whitespace-nowrap">
                   Change messages
                 </Link>
               </div>

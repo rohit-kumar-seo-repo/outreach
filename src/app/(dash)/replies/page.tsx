@@ -13,7 +13,7 @@ export default async function ReadyRepliesPage() {
   ]);
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="text-[26px] font-bold tracking-tight text-ink">Ready replies</h1>
+      <h1 className="text-[24px] font-bold tracking-tight text-ink">Ready replies</h1>
       <p className="mb-5 mt-1 text-[14px] text-ink-2">Each lead that needs you gets one line on what they want and a reply to check. Nothing is sent until you press send.</p>
       {s.on && problem && <p className="card mb-4 border-amber-200 bg-amber-50 px-4 py-3 text-[13.5px] text-ink">The AI is not answering right now, so you see the simple replies. It tries again every 10 minutes.</p>}
       <ReadyRepliesPanel key={s.about === null ? 'first' : 'own'} on={s.on} me={s.me} about={s.about ?? first ?? ''} isOwn={s.about !== null} />

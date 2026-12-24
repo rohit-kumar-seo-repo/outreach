@@ -118,7 +118,7 @@ export async function scoreboard(range: Range): Promise<Scoreboard> {
           where v.occurred_at is not null and v.time_quality <> 'unknown' and ${inRange('v.occurred_at')}
           group by v.campaign_id),
        r as (
-         select l.campaign_id, x.lead_id, bool_or(x.it in ${NEEDS_YOU_SQL}) as interested
+         select l.campaign_id, x.lead_id, bool_or(x.it in ${NEEDS_YOU_SQL} and l.removed_at is null) as interested
            from (
              select m.lead_id, m.sent_at as at, ${emailIntentSql('m')} as it from mail_messages m where m.is_outreach_reply and m.lead_id is not null
              union all

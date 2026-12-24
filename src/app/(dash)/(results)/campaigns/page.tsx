@@ -33,7 +33,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   const table = (rows: typeof stats) => (
     <div className="overflow-x-auto">
-      <table className="table-compact w-full min-w-[1240px]">
+      <table className="table-compact table-stack w-full md:min-w-[1240px]">
         <thead>
           <tr>
             <th>Campaign</th>
@@ -74,29 +74,29 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
               <td>
                 <CampaignStatus status={c.status} />
               </td>
-              <td className="text-right tabular">{fmt(c.leadsLoaded)}</td>
-              <td className="text-right tabular">{fmt(c.contacted)}</td>
-              <td className="text-right tabular">{fmt(c.remaining)}</td>
-              <td className="text-right tabular">{fmt(c.originalsSent)}</td>
-              <td className="text-right tabular">{fmt(c.followupsSent)}</td>
-              <td className="text-right">
+              <td data-l="Loaded" className="text-right tabular">{fmt(c.leadsLoaded)}</td>
+              <td data-l="Contacted" className="text-right tabular">{fmt(c.contacted)}</td>
+              <td data-l="Remaining" className="text-right tabular">{fmt(c.remaining)}</td>
+              <td data-l="Originals" className="text-right tabular">{fmt(c.originalsSent)}</td>
+              <td data-l="Follow-ups" className="text-right tabular">{fmt(c.followupsSent)}</td>
+              <td data-l="Replies" className="text-right [&>*]:max-md:inline">
                 <RateCell num={c.repliedLeads} den={c.contacted} label="Replied leads ÷ contacted leads" />
               </td>
-              <td className="text-right">
+              <td data-l="Positive" className="text-right [&>*]:max-md:inline">
                 <RateCell num={c.positiveLeads} den={c.contacted} label="Positive leads ÷ contacted leads" />
               </td>
-              <td className="text-right">
+              <td data-l="Meetings" className="text-right [&>*]:max-md:inline">
                 <RateCell num={c.meetingLeads} den={c.contacted} label="Meetings booked ÷ contacted leads" />
               </td>
-              <td className="text-right tabular">
+              <td data-l="Won" className="text-right tabular">
                 {fmt(c.wonLeads)}
                 {money(c) && <div className="text-[11px] text-ink-3">{money(c)}</div>}
               </td>
-              <td className="text-right">
+              <td data-l="Bounces" className="text-right [&>*]:max-md:inline">
                 <RateCell num={c.bouncedLeads} den={c.contacted} label="Bounced leads ÷ contacted leads" />
               </td>
-              <td className="text-right tabular">{fmt(c.failedNeverAccepted)}</td>
-              <td className="whitespace-nowrap text-ink-2">{c.lastSendAt ? formatDate(c.lastSendAt) : '—'}</td>
+              <td data-l="Failed" className="text-right tabular">{fmt(c.failedNeverAccepted)}</td>
+              <td data-l="Last send" className="whitespace-nowrap text-ink-2">{c.lastSendAt ? formatDate(c.lastSendAt) : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -121,7 +121,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
           <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
             <div className="inline-flex rounded-lg border border-line-strong bg-white p-0.5 text-xs">
               {PERIODS.map((p) => (
-                <Link key={p.key} href={`/campaigns?period=${p.key}`} className={`whitespace-nowrap rounded-md px-2.5 py-1.5 ${period === p.key ? 'bg-brand text-white' : 'text-ink-2 hover:bg-slate-50'}`}>
+                <Link key={p.key} href={`/campaigns?period=${p.key}`} className={`inline-flex min-h-9 items-center whitespace-nowrap rounded-md px-2.5 md:min-h-7 ${period === p.key ? 'bg-brand text-white' : 'text-ink-2 hover:bg-slate-50'}`}>
                   {p.label}
                 </Link>
               ))}
