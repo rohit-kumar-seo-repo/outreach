@@ -20,6 +20,7 @@ It is also where the leads that respond get worked, phone first: a sales pipelin
 | Leads | Everyone who responded, by pipeline stage, as a list or a drag-and-drop board; search, filters, CSV export. Each lead page has Call / WhatsApp / Email, stage, reminder, call log, notes, deal value and one timeline of every send, reply, call and note. "All contacts" still lists every sheet row with its outreach status. |
 | Removed | Tap the cross on anyone who is not a lead, or Select to pick several. They leave every list and alert and stay out after a refresh, a new sync, or when they write again. Undo at once, or Bring back later under Leads → Removed. See [Removed people](docs/METRICS.md#removed-people) |
 | Call mode | One lead at a time (due reminders first, then new replies), a big Call button, and one-tap outcomes (Spoke / No answer / Call back later / Wrong number) that set the next reminder and move on |
+| Suspension leads | Businesses whose Google Ads account is suspended: their policy, rejected appeals and own post, what goes out next and when, and who needs you. Approve, hold back, change a message, or take over; one switch stops all automatic messages. See [Suspension leads](docs/SUSPENSION.md) |
 | Ready replies | Every lead that needs you opens with one line on what they want and a reply already written, in the lead page and in the chat. Change it, then press send; nothing goes out by itself. Switch the AI off, or edit what it knows about you, in the menu under Set-up → Ready replies. See [Ready replies](docs/SECURITY.md#ready-replies) |
 | Phone alerts | Buzzes the phone for a website enquiry, anyone who asks for a call, and booked calls; the number on the app icon is how many people are waiting. Quiet at night. See [docs/ALERTS.md](docs/ALERTS.md) |
 | Results → Performance | Today's KPIs, a delivery funnel (scheduled → attempted → accepted → bounced / confirmed / unverified), a 30-day chart with filters, and sync health |
@@ -39,6 +40,7 @@ It is also where the leads that respond get worked, phone first: a sales pipelin
 - [docs/ALERTS.md](docs/ALERTS.md): where website leads, bookings and radar posts come from, and exactly what buzzes the phone.
 - [docs/METRICS.md](docs/METRICS.md): the exact definition of every number.
 - [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md): which system feeds what, what history can be imported, and the inspection findings.
+- [docs/SUSPENSION.md](docs/SUSPENSION.md): the suspension leads list, what the app changes in the sheet, and the n8n workflow that saves it.
 - [docs/SECURITY.md](docs/SECURITY.md): login, secrets, read-only mail access, and open risks.
 - [docs/WHATSAPP.md](docs/WHATSAPP.md): the WhatsApp Outreach Control Center — lead-funnel reconciliation, the send gate (pause/cap/window), manual replies and classification, templates and media, accounts, reports.
 

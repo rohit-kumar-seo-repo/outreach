@@ -136,6 +136,9 @@ export function resolveStep(ref: FieldRef, json: Json | null, ctx?: FieldCtx): n
       n = m ? Number(m[1]) : 0;
       break;
     }
+    case 'followup_word':
+      n = /^follow/i.test(raw) ? 1 : 0;
+      break;
     default:
       n = Number(raw);
   }
@@ -163,6 +166,7 @@ export function classify(node: SendNodeDef, outputIndex: number, json: Json, rec
   switch (node.detect) {
     case 'http_error_output':
     case 'http_never_error': {
+      if (Number(json.statusCode) >= 300) return { result: 'failed', providerStatus: `HTTP ${json.statusCode}`, messageId: null, error: errorText((json.body as Json | undefined) ?? json) };
       const code = typeof json.code === 'string' ? json.code : '';
       const hasErr = code.startsWith('ERR_') || (json.error !== undefined && json.error !== null && json.error !== '');
       if (hasErr) return { result: 'failed', providerStatus: code || null, messageId: null, error: errorText(json) };
@@ -208,11 +212,10 @@ export function extractFromExecution(exec: N8nExecution, wf: WorkflowDef): Extra
   const reg = registry();
   const campaignSource = wf.campaign.fromSource ? reg.sources.find((s) => s.key === wf.campaign.fromSource) : null;
   const leadSourceKey = wf.campaign.source ?? wf.campaign.fromSource ?? null;
-  const regChannel = reg.campaigns.find((c) => c.slug === wf.campaign.slug)?.channel;
-  // Instagram campaigns push to /api/ingest/instagram and never come through send extraction
-  const channel: 'email' | 'whatsapp' = regChannel === 'email' || regChannel === 'whatsapp' ? regChannel : wf.sendNodes[0]?.provider === 'waha' ? 'whatsapp' : 'email';
 
   for (const node of wf.sendNodes) {
+    // By how it was sent, not by campaign: a WhatsApp campaign can have a backup email.
+    const channel: 'email' | 'whatsapp' = node.provider === 'waha' ? 'whatsapp' : 'email';
     const runs = runData[node.node];
     if (!runs) continue;
     runs.forEach((run, runIndex) => {

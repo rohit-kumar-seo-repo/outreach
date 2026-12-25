@@ -248,6 +248,29 @@
       }
     },
     {
+      "slug": "wa-suspension-leads",
+      "name": "Suspension leads",
+      "channel": "whatsapp",
+      "brand": "whatsapp:default",
+      "description": "Businesses that posted in the Google Ads Community about a suspended account. One WhatsApp question, one reminder after 3 days, a Google Meet request after a yes, and one backup email. You approve each lead; taking over in the app stops the automatic messages.",
+      "workflowIds": [
+        "lTlsLZSFlDukxdgP",
+        "RGb4SfO39kk8UE88",
+        "Y5t0X3P0Q5RwqBzN",
+        "Noj6qgzUzswyXvsu"
+      ],
+      "waSession": "default",
+      "hotReplies": true,
+      "followup": {
+        "mode": "days_after_last",
+        "cadenceDays": [
+          3
+        ],
+        "maxSteps": 1,
+        "note": "One reminder 3 days after the first message if there is no answer. The backup email has its own date in the sheet."
+      }
+    },
+    {
       "slug": "wa-india-gads",
       "name": "Google Ads WhatsApp Outreach — India",
       "channel": "whatsapp",
@@ -938,6 +961,86 @@
         }
       ],
       "history": "wa_status"
+    },
+    {
+      "key": "suspension_leads_sheet",
+      "dialCode": "91",
+      "kind": "google_sheet",
+      "name": "Suspension leads (Suspension Leads tab)",
+      "channel": "whatsapp",
+      "rowKey": [
+        "Lead ID"
+      ],
+      "campaign": "wa-suspension-leads",
+      "phoneRule": "any",
+      "columns": {
+        "name": [
+          "Business Name"
+        ],
+        "email": [
+          "Email"
+        ],
+        "phone": [
+          "WhatsApp Number"
+        ],
+        "city": [
+          "Notes"
+        ],
+        "status": "Status",
+        "scheduledDate": "Send From",
+        "notes": "Notes"
+      },
+      "blankStatus": "awaiting_approval",
+      "skipRows": [
+        {
+          "column": "Lead ID",
+          "regex": "^(switch)?$"
+        }
+      ],
+      "statusRules": [
+        {
+          "match": "^draft$",
+          "state": "awaiting_approval"
+        },
+        {
+          "match": "^approved$",
+          "state": "queued"
+        },
+        {
+          "match": "^(asked|followed up|meet due|meet asked)$",
+          "state": "sent"
+        },
+        {
+          "match": "^needs rohit$",
+          "state": "replied"
+        },
+        {
+          "match": "^(rohit talking|closed)$",
+          "state": "completed"
+        },
+        {
+          "match": "^(no whatsapp|failed)$",
+          "state": "failed"
+        }
+      ],
+      "history": "suspension",
+      "fixedCategory": "Google Ads suspended",
+      "cityUntilComma": true,
+      "rawMax": 4000,
+      "stageRules": [
+        {
+          "match": "^closed$",
+          "stage": "lost"
+        },
+        {
+          "match": "^rohit talking$",
+          "stage": "contacted"
+        }
+      ],
+      "omitColumns": [
+        "Claim",
+        "Email Claim"
+      ]
     },
     {
       "key": "wa_hi_first_sheet",
@@ -1829,6 +1932,99 @@
       ]
     },
     {
+      "id": "lTlsLZSFlDukxdgP",
+      "name": "Suspension Leads WhatsApp (7011) - 1 Sender",
+      "campaign": {
+        "slug": "wa-suspension-leads",
+        "source": "suspension_leads_sheet"
+      },
+      "sendNodes": [
+        {
+          "node": "Send WhatsApp",
+          "provider": "waha",
+          "detect": "waha_key",
+          "sender": {
+            "const": "default"
+          },
+          "recipient": {
+            "node": "Claim Held?",
+            "field": "chatId"
+          },
+          "leadKey": {
+            "node": "Claim Held?",
+            "field": "id"
+          },
+          "step": {
+            "node": "Decide Send",
+            "field": "kind",
+            "transform": "followup_word"
+          }
+        }
+      ]
+    },
+    {
+      "id": "RGb4SfO39kk8UE88",
+      "name": "Suspension Leads WhatsApp (7011) - 2 Reply Handler",
+      "campaign": {
+        "slug": "wa-suspension-leads",
+        "source": "suspension_leads_sheet"
+      },
+      "sendNodes": [
+        {
+          "node": "Send Meet Request",
+          "provider": "waha",
+          "detect": "waha_key",
+          "sender": {
+            "const": "default"
+          },
+          "recipient": {
+            "node": "Still My Turn",
+            "field": "chatId"
+          },
+          "leadKey": {
+            "node": "Still My Turn",
+            "field": "id"
+          },
+          "step": {
+            "const": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "Y5t0X3P0Q5RwqBzN",
+      "name": "Suspension Leads Email (.tech) - 3 Backup Email",
+      "campaign": {
+        "slug": "wa-suspension-leads",
+        "source": "suspension_leads_sheet"
+      },
+      "sendNodes": [
+        {
+          "node": "Send Email",
+          "provider": "hostinger_api",
+          "detect": "http_never_error",
+          "sender": {
+            "const": "rohit@rohitkumarseo.tech"
+          },
+          "recipient": {
+            "node": "Send Only",
+            "field": "payload.to.0"
+          },
+          "leadKey": {
+            "node": "Send Only",
+            "field": "id"
+          },
+          "subject": {
+            "node": "Send Only",
+            "field": "payload.subject"
+          },
+          "step": {
+            "const": 3
+          }
+        }
+      ]
+    },
+    {
       "id": "nYPmcZkXSIsVcKhQ",
       "name": "Google Ads WhatsApp Outreach / India (7011 + 8448) - 1 Morning Sender",
       "campaign": {
@@ -1943,7 +2139,8 @@
       "BrN5YTrKW1oFTJfW",
       "Ntc4Q2D71MRxGQS2",
       "aXccWFVCOcDCClQM",
-      "j8dLTaPCVPiEXMWF"
+      "j8dLTaPCVPiEXMWF",
+      "Noj6qgzUzswyXvsu"
     ]
   }
 }

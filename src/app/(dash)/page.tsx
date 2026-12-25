@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, BarChart3, Bell, Check, Coffee, ListChecks, PartyPopper, Phone, Sun, Trophy, UserPlus, Zap } from 'lucide-react';
+import { Activity, ArrowRight, BarChart3, Bell, Check, Coffee, ListChecks, PartyPopper, Phone, ShieldAlert, Sun, Trophy, UserPlus, Zap } from 'lucide-react';
 import { DismissableItem } from '@/components/crm/FocusActions';
 import { LeadList } from '@/components/crm/LeadList';
 import { ChannelIcon, HealthPill, Scoreboard } from '@/components/crm/Scoreboard';
@@ -14,6 +14,7 @@ import { OPEN_STAGES, STAGE_META } from '@/lib/crm/stages';
 import { parseRange, scoreboard, sourceStates, type SourceState } from '@/lib/metrics/scoreboard';
 import { vapidKeys } from '@/lib/push/send';
 import { formatPhone } from '@/lib/normalize';
+import { suspensionSummary } from '@/lib/suspension/list';
 import { relativeTime } from '@/lib/time';
 import { newPeople, type NewPerson } from '@/lib/whatsapp/new-people';
 
@@ -210,12 +211,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const tab = sp.tab === 'results' ? 'results' : 'todo';
   const range = parseRange(sp.range);
-  const [d, board, states, keys, people] = await Promise.all([
+  const [d, board, states, keys, people, suspension] = await Promise.all([
     todayData(),
     tab === 'results' ? scoreboard(range) : null,
     tab === 'todo' ? sourceStates() : null,
     vapidKeys(),
     tab === 'todo' ? newPeople(NEW_PEOPLE_SHOWN) : { rows: [], total: 0 },
+    tab === 'todo' ? suspensionSummary() : null,
   ]);
   const newPeopleSection = <NewPeopleSection people={people.rows} total={people.total} />;
   const fc = d.focusCounts;
@@ -340,9 +342,22 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </>
           )}
 
+          {suspension && (
+            <Link href="/suspension" className="card mt-7 flex min-h-16 items-center gap-3 px-4 py-3 transition-shadow hover:shadow-[var(--shadow-pop)]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
+                <ShieldAlert size={19} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14.5px] font-semibold text-ink">Suspension leads</span>
+                <span className="block text-[12.5px] leading-snug text-ink-2">{suspension.line}</span>
+              </span>
+              <ArrowRight size={17} className="shrink-0 text-ink-3" aria-hidden />
+            </Link>
+          )}
+
           {/* The machinery and what was screened out: one tap away, never in the way. */}
           <Fold
-            className="mt-7"
+            className="mt-3"
             title="Behind the scenes"
             hint={toCheck > 0 ? <span className="font-medium text-warn">{plural(toCheck, 'thing', 'things')} to check when you have time</span> : 'Everything is running'}
             icon={<Activity size={18} className={`shrink-0 ${toCheck > 0 ? 'text-warn' : 'text-ink-3'}`} aria-hidden />}

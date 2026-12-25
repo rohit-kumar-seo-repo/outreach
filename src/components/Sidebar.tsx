@@ -21,6 +21,7 @@ import {
   PlugZap,
   Search,
   Settings,
+  ShieldAlert,
   Smartphone,
   Sparkles,
   Users,
@@ -32,13 +33,14 @@ import { LogoTile } from './Logo';
 /** `also`: other paths that belong to the same menu item (a section with several pages). */
 type Item = { href: string; label: string; icon: typeof Home; also?: string[] };
 
-// The whole job in seven places: what to do (Today, Leads, Call, the two inboxes), your campaigns, and what we got.
+// The whole job in eight places: what to do (Today, Leads, Call, the two inboxes), your campaigns, and what we got.
 const WORK: Item[] = [
   { href: '/', label: 'Today', icon: Home },
   { href: '/leads', label: 'Leads', icon: Users },
   { href: '/call', label: 'Call mode', icon: Phone },
   { href: '/inbox', label: 'Email inbox', icon: Inbox },
   { href: '/whatsapp/inbox', label: 'WhatsApp replies', icon: MessageCircle },
+  { href: '/suspension', label: 'Suspension leads', icon: ShieldAlert },
   { href: '/whatsapp/campaigns', label: 'WhatsApp campaigns', icon: Megaphone },
   { href: '/campaigns', label: 'Results', icon: BarChart3, also: ['/results', '/overview', '/sending', '/reports'] },
 ];

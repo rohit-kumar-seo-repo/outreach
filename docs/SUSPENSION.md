@@ -1,0 +1,53 @@
+# Suspension leads
+
+Businesses that posted in the Google Ads Community because their account is suspended. An AI chat finds them and writes them into the sheet tab "Suspension Leads". The app shows the list on **Suspension leads** (menu, or the row on Today) and lets you steer it.
+
+## What the sheet holds, and where you see it
+
+| In the sheet | In the app |
+|---|---|
+| Business, WhatsApp number, email, city | Name, city, Call / WhatsApp / Email buttons |
+| The email text | Read for the case itself: the policy, how many appeals were rejected, and anything special (`src/lib/suspension/problem.ts`). Only what the text says about them is used, not the line about other cases you fixed |
+| Post Link | "Their post" |
+| Notes | City, and who you will reach (for example a reservations line) |
+| Status, Send From, Asked At, Follow-up At, Email Status … | One plain line: what goes out next and when, or that it is your turn (`planOf()` in `src/lib/suspension/plan.ts`) |
+| Message 1, Follow-up, Meet Message, Email | The four messages, each with its day. You can change the three WhatsApp texts until they are sent |
+| The row `SWITCH` | The on/off switch at the top of the page |
+
+## Who does what
+
+Four n8n workflows send the messages and read the replies; the app never sends any of them by itself:
+
+| Workflow | When (India time) |
+|---|---|
+| First question and reminder | 2 to 3 PM, at most 3 new businesses and 3 reminders a day. The reminder goes out 3 days after the question |
+| Reply handler | A yes gets the Google Meet request; anything unclear is yours; a no closes the lead |
+| Backup email | Weekdays 11 AM to 12, at most 2 a day, only without an answer on WhatsApp |
+| Reply alert | Sends you a WhatsApp message |
+
+A lead only gets messages while its status is `Approved` (then `Asked`, …) and the switch is `ON`.
+
+## What the app changes in the sheet
+
+| You | The sheet |
+|---|---|
+| Approve | `Approved`, email too. A missing day becomes the next one possible, and the email never goes out before the question |
+| Hold back | `Draft`, email too |
+| Answer, log a call you had, change the stage, "I will handle this" | `Rohit Talking`: nothing goes out by itself any more |
+| Not a lead, or they are not interested | `Closed`. Undo brings the old status back |
+| Change a message | That text only |
+| The switch | `ON` or `PAUSE` |
+
+The app cannot write to the sheet itself. The n8n workflow "Outreach Dashboard — Suspension Leads (saves one row)" does:
+
+- Webhook `outreach-dashboard-suspension`, next to the Data Bridge and with the same key (`N8N_BRIDGE_URL`, `N8N_BRIDGE_KEY`).
+- It reads the row first and checks the change against it: only the columns above, never a text that is already sent, never an approval after the question went out. The rules are in [n8n/suspension-save.js](n8n/suspension-save.js), a copy of `refuse()` in `plan.ts`; `tests/suspension-n8n.test.ts` fails when the two differ. After changing one, change both, and paste the file into the node "Check Change".
+- A button tells you at once when a change is not saved. A take-over is kept in the table `sheet_updates` and repeated until n8n has it. After 5 tries it shows on Connections.
+
+## Replies
+
+- Read as answers to "is it still suspended?" (`classifySuspensionReply()` in `src/lib/crm/intent.ts`): "blocked" and "not yet" are a yes here, "it is solved now" is a no. In doubt it stays with you.
+- A yes puts the lead in **Now** and buzzes. The ready reply offers a short Google Meet, never a price or a promise.
+- "Not on WhatsApp" and "did not arrive" ask you once to call them.
+
+The list is read every 15 minutes with the other sheets, and when you tap "List checked …".

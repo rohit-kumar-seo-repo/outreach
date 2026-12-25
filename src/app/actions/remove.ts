@@ -1,11 +1,13 @@
 'use server';
 
-// "Remove" and "Bring back" (see src/lib/crm/removed.ts). Nothing here changes a sheet, WhatsApp or a mailbox.
+// "Remove" and "Bring back" (see src/lib/crm/removed.ts). Nothing here changes WhatsApp or a mailbox, or a sheet, except
+// that a suspension lead is closed in its sheet (and opened again), because messages would still go out to it.
 import { revalidatePath } from 'next/cache';
 import { assertSameOrigin, requireSession } from '@/lib/auth/session';
 import { bringBackEmail, bringBackLeads, forgetChat, removeLeads, removeSender } from '@/lib/crm/removed';
 import { one, q } from '@/lib/db';
 import { markNotLead, showAgain } from '@/lib/whatsapp/new-people';
+import { removedChanged } from '@/lib/suspension/hooks';
 
 /** Who: leads, a WhatsApp chat or an email conversation that is not a lead, or (to bring back) an email address. */
 export type Who = { leadIds: number[] } | { chatId: string } | { thread: string } | { email: string };
@@ -21,6 +23,7 @@ async function guard(): Promise<string> {
 async function done(actor: string, action: string, who: Who) {
   const target = 'leadIds' in who ? `lead:${who.leadIds.slice(0, 20).join(',')}` : 'chatId' in who ? 'whatsapp chat' : 'email sender';
   await q('insert into audit_log (actor, action, target, detail) values ($1, $2, $3, $4)', [actor, action, target, JSON.stringify('leadIds' in who ? { leads: who.leadIds.length } : {})]);
+  await removedChanged();
   revalidatePath('/', 'layout'); // every list, count and badge changes
 }
 

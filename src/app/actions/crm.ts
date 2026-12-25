@@ -1,13 +1,14 @@
 'use server';
 
 // Write side of the lead workspace. Every change is one small transaction plus an audit entry;
-// none of this sends anything to a lead.
+// none of this sends anything to a lead. For a suspension lead the automation is told that you took over.
 import { revalidatePath } from 'next/cache';
 import { assertSameOrigin, requireSession } from '@/lib/auth/session';
 import { one, q, tx } from '@/lib/db';
 import { env } from '@/lib/env';
 import { addDays, localDate } from '@/lib/time';
 import { endOfTodaySqlLiteral } from '@/lib/crm/attention';
+import { tookOver } from '@/lib/suspension/hooks';
 import { STAGE_OUTCOME, STAGE_SQL, type CallOutcome, type ReminderPick, type Stage, isCallOutcome, isStage } from '@/lib/crm/stages';
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -100,6 +101,7 @@ export async function setStage(leadId: number, stage: string): Promise<ActionRes
     return done;
   });
   if (!ok) return { ok: false, error: 'Lead not found' };
+  if (stage !== 'new') await tookOver([leadId], stage === 'lost' ? 'closed' : 'talking', actor);
   refresh(leadId);
   return { ok: true };
 }
@@ -142,6 +144,9 @@ export async function logCall(input: {
     return true;
   });
   if (!ok) return { ok: false, error: 'Lead not found' };
+  if (stage === 'lost') await tookOver([leadId], 'closed', actor);
+  else if (outcome === 'connected' || (stage && stage !== 'new')) await tookOver([leadId], 'talking', actor);
+  else if (outcome === 'wrong_number') await tookOver([leadId], 'wrong_number', actor);
   refresh(leadId);
   return { ok: true };
 }
@@ -173,6 +178,7 @@ export async function markDone(leadId: number): Promise<ActionResult> {
     return true;
   });
   if (!ok) return { ok: false, error: 'Lead not found' };
+  await tookOver([leadId], 'done', actor);
   refresh(leadId);
   return { ok: true };
 }

@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { assertSameOrigin, requireSession } from '@/lib/auth/session';
 import { one, q } from '@/lib/db';
 import { env } from '@/lib/env';
+import { tookOver } from '@/lib/suspension/hooks';
 import { bodyPolicy, loadBody } from '@/lib/mail/body';
 import { sendReply, type ReplyResult } from '@/lib/mail/reply';
 import { deriveLeads } from '@/lib/sync/derive';
@@ -44,7 +45,11 @@ export async function sendReplyAction(_prev: ReplyState, form: FormData): Promis
     },
     actor,
   );
-  if (res.status === 'sent' || res.status === 'unknown') await deriveLeads();
+  if (res.status === 'sent' || res.status === 'unknown') {
+    const leads = await q<{ id: number }>('select distinct lead_id as id from mail_messages where thread_key = $1 and lead_id is not null', [String(form.get('thread') ?? '')]);
+    await tookOver(leads.map((l) => l.id), 'talking', actor);
+    await deriveLeads();
+  }
   revalidatePath('/inbox');
   revalidatePath('/');
   // Keep the key after a rejection (nothing was recorded) so an immediate double submit still dedupes;

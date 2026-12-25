@@ -20,6 +20,7 @@ import { refreshOwnWhatsApp } from '../lib/push/own-whatsapp';
 import { loadServiceAddresses } from '../lib/service-addresses';
 import { tidyRemoved } from '../lib/crm/removed';
 import { tidyNewPeople } from '../lib/whatsapp/new-people';
+import { keepInStep } from '../lib/suspension/changes';
 
 interface Job {
   name: string;
@@ -111,6 +112,18 @@ async function main(): Promise<void> {
         writing = false;
       });
   }, 40_000);
+  // Suspension leads: tells the sheet about leads you took over, so no automatic message follows.
+  let telling = false;
+  const sheetTimer = setInterval(() => {
+    if (telling) return;
+    telling = true;
+    keepInStep()
+      .then((r) => r && log(`suspension leads: ${r}`))
+      .catch((err) => recordIntegrationError('suspension:step', `Suspension leads: ${(err as Error).message}`).catch(() => undefined))
+      .finally(() => {
+        telling = false;
+      });
+  }, 30_000);
   // WhatsApp replies: a live stream from the WhatsApp server, so a reply is in the app (and buzzes) at once.
   const whatsapp = startWhatsAppLive(log);
   // First pass in dependency order: leads (sheets) before send events so events link to leads.
@@ -128,6 +141,7 @@ async function main(): Promise<void> {
     log('shutting down');
     clearInterval(alertTimer);
     clearInterval(briefTimer);
+    clearInterval(sheetTimer);
     await Promise.race([whatsapp.stop(), new Promise((r) => setTimeout(r, 3_000))]).catch(() => undefined);
     await pool().end().catch(() => undefined);
     process.exit(0);

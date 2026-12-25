@@ -1,6 +1,6 @@
 # Data sources
 
-The dashboard **pulls** data from the systems you already use. It never modifies your n8n workflows. The only thing it sends is an email reply you write in the inbox (see SECURITY.md). `config/registry.json` describes every campaign, sheet, mailbox and n8n sender, and how its columns and statuses map to the dashboard.
+The dashboard **pulls** data from the systems you already use. It never modifies your n8n workflows. It sends only what you write yourself (see SECURITY.md). It writes to a sheet in two places, each through its own small n8n workflow: the WhatsApp campaign settings ([WHATSAPP.md](WHATSAPP.md)) and your decisions about suspension leads ([SUSPENSION.md](SUSPENSION.md)). `config/registry.json` describes every campaign, sheet, mailbox and n8n sender, and how its columns and statuses map to the dashboard.
 
 | Source | What it gives | How it is read | Setting |
 |---|---|---|---|
@@ -28,6 +28,7 @@ The dashboard **pulls** data from the systems you already use. It never modifies
 | WhatsApp: dental clinics (India) | Indian Business Owner sheet, Sheet1 | WAHA Send Outreach – Dental Clinics | WAHA | none |
 | WhatsApp: dental, web dev | same file, "Dental Clinic with No Websites" | WAHA Send Outreach – … Website Dev | WAHA | none |
 | WhatsApp: Dubai car recovery | UAE Towing Emergency Services Leads | WhatsApp Outreach for Dubai Car Recovery | WAHA | none |
+| Suspension leads | Indian Business Owner sheet, "Suspension Leads" | four workflows, see [SUSPENSION.md](SUSPENSION.md) | WAHA, and one backup email | one reminder after 3 days |
 
 ## What history can be imported
 

@@ -9,6 +9,8 @@ import { contactLinks, type ContactLinks } from './contact';
 import { BRIEF_JOIN, BRIEF_MODE_SQL, BRIEF_REPLY_VALID_SQL } from '../brief/sql';
 import type { BriefMode } from '../brief/rules';
 import { URGENCY_SQL } from '../inbound/sql';
+import { SUSPENSION_CAMPAIGN } from '../suspension/plan';
+import { asProblem, type Problem } from '../suspension/problem';
 import { OPEN_STAGES, STAGE_SQL, type Stage, isStage } from './stages';
 
 export const CHANNELS = ['email', 'whatsapp', 'instagram', 'website', 'booking', 'radar'] as const;
@@ -55,6 +57,9 @@ export interface LeadCard {
   briefMode: BriefMode;
   /** The last thing you sent them, on any channel. */
   answeredAt: Date | null;
+  /** Suspension leads: what is wrong with their Google Ads account, and where they are in their list. */
+  problem: Problem | null;
+  suspensionStatus: string | null;
   /** The in-app conversation their latest reply is in (email thread or WhatsApp chat). */
   replyHref: string | null;
   /** Why this lead needs you (null: it does not). See src/lib/crm/attention.ts. */
@@ -85,6 +90,7 @@ const cardCols = () => `l.id, l.name, l.email_norm as email, l.phone, l.phone_no
   l.last_call_outcome as "lastCallOutcome", l.call_count as "callCount", l.deal_value::float8 as "dealValue", l.deal_currency as "dealCurrency",
   r.ch as "replyChannel", r.body as "replyText", r.thread as "replyThread", r.session as "replySession", r.chat as "replyChat",
   l.reply_intent as "replyIntent", r.at as "replyAt",
+  case when c.slug = '${SUSPENSION_CAMPAIGN}' then coalesce(l.raw->'suspension', '{}'::jsonb) end as problem, case when c.slug = '${SUSPENSION_CAMPAIGN}' then l.sheet_status end as "suspensionStatus",
   b.want, case when ${BRIEF_REPLY_VALID_SQL} then b.reply end as "aiReply", ${BRIEF_MODE_SQL} as "briefMode", l.last_outbound_at as "answeredAt",
   ${attentionSql()} as attention, ${laneSql()} as lane, ${URGENCY_SQL} as urgency, l.needs_reply_at as "needsReplyAt",
   (select min(i.starts_at) from inbound_messages i where i.lead_id = l.id and i.kind = 'booking' and i.status = 'accepted' and i.starts_at > now() - interval '2 hours') as "bookedAt",
@@ -131,6 +137,7 @@ export function toCard(r: CardRow): LeadCard {
   return {
     ...rest,
     replyHref: replyHrefOf(r),
+    problem: asProblem(r.problem),
     stage: isStage(r.stage) ? r.stage : null,
     attention: isAttention(r.attention) ? r.attention : null,
     lane: isLane(r.lane) ? r.lane : null,
@@ -545,7 +552,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
   const sendIds = new Set<number>();
   for (const s of sends) {
     sendIds.add(s.id);
-    const step = s.step === 0 ? 'First message' : `Follow-up ${s.step}`;
+    const step = row.campaignSlug === SUSPENSION_CAMPAIGN ? (['First question', 'Reminder', 'Google Meet request', 'Backup email'][s.step] ?? 'Message') : s.step === 0 ? 'First message' : `Follow-up ${s.step}`;
     timeline.push({
       key: `s${s.id}`,
       at: s.occurredAt,

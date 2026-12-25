@@ -21,6 +21,9 @@ export function nextStep(lead: {
   replyChannel?: string | null;
   urgency?: 'now' | 'radar' | 'normal';
   booked?: boolean;
+  /** Suspension leads: their status in the list. Those are offered a Google Meet, not "details". */
+  suspension?: string | null;
+  called?: boolean;
 }): NextStep | null {
   const page = `/leads/${lead.id}`;
   const chat = lead.replyHref ?? page;
@@ -34,14 +37,18 @@ export function nextStep(lead: {
       case 'question':
         return { kind: 'reply', label: 'Answer their question', href: chat };
       case 'interested':
+        if (lead.suspension) return { kind: 'reply', label: 'Still suspended: set up a Google Meet', href: chat };
         return { kind: 'reply', label: 'Interested: send details', href: chat };
       case 'later':
+        if (lead.suspension && lead.urgency === 'now') return { kind: 'reply', label: 'Agree on a time', href: chat };
         return { kind: 'reply', label: 'Asked to talk later', href: chat };
       default:
         return { kind: 'reply', label: 'Read and reply', href: chat };
     }
   }
   if (lead.attention === 'due' && lead.booked) return { kind: 'meeting', label: 'Booked call', href: page };
+  if (lead.attention === 'due' && !lead.called && (lead.suspension === 'No WhatsApp' || lead.suspension === 'Failed'))
+    return { kind: 'call', label: lead.suspension === 'Failed' ? 'WhatsApp did not arrive: call them' : 'Not on WhatsApp: call them', href: page };
   if (lead.attention === 'due') return { kind: 'followup', label: 'Your reminder: follow up', href: page };
   if (lead.attention === 'cold') return { kind: 'checkin', label: 'Check in: gone quiet', href: chat };
   return null;

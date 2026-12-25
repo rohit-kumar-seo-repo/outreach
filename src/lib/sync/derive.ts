@@ -225,6 +225,21 @@ export async function deriveLeads(): Promise<void> {
       );
     }
 
+    // 3d. …or from the sheet's status, where the list says what each status means for the stage (stageRules). A status
+    //     that no longer says anything takes such a stage back. Dated by your last message, so it never hides a newer reply.
+    for (const src of registry().sources) {
+      if (!src.stageRules?.length) continue;
+      await q(
+        `with m as (
+           select l.id, (select r->>'stage' from jsonb_array_elements($2::jsonb) with ordinality x(r, n) where l.sheet_status ~* (r->>'match') order by n limit 1) as st
+             from leads l join sources s on s.id = l.source_id where s.key = $1)
+         update leads l set stage = m.st, stage_source = case when m.st is not null then 'sheet' end, stage_changed_at = coalesce(l.last_outbound_at, l.last_reply_at, now())
+           from m
+          where l.id = m.id and l.stage is distinct from m.st and (l.stage_source = 'sheet' or (l.stage is null and m.st is not null))`,
+        [src.key, JSON.stringify(src.stageRules)],
+      );
+    }
+
     // 4. Next follow-up per the campaign's real sequence rules (see config/registry.json).
     //    A lead with a recorded outcome (e.g. meeting booked, lost) gets no automatic follow-up date.
     for (const camp of registry().campaigns) {

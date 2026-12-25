@@ -23,7 +23,7 @@ Every lead that needs you is in one of three lists (`laneSql()` in `src/lib/crm/
 
 | List | Who |
 |---|---|
-| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a lead who wrote to you first on WhatsApp, a booked call starting within 15 minutes |
+| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a [suspension lead](SUSPENSION.md) whose account is still suspended, a lead who wrote to you first on WhatsApp, a booked call starting within 15 minutes |
 | Today | Other questions and interest, hot radar posts, your reminders |
 | When free | Good leads quiet for 5 days, people who said "later", weaker radar posts |
 

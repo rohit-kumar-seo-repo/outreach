@@ -17,6 +17,8 @@ export interface BriefFacts {
   waitedDays: number;
   /** Your name, used to sign emails. */
   me: string;
+  /** A suspended Google Ads account: what is known about it, in one line. Those leads are offered a Google Meet. */
+  suspension?: string | null;
 }
 
 const PRICE = /\b(price|pricing|prices|costs?|charges?|charging|fees?|rates?|quote|quotation|budget|packages?|how much|kitna|kitne)\b/i;
@@ -53,8 +55,19 @@ const WANT: Record<Case, string> = {
   checkin: 'Answered before, then went quiet.',
 };
 
+const GAVE_TIME = /\b(\d{1,2}([:.]\d{2})? ?(am|pm|baje|o'?clock)|today|tomorrow|aaj|kal|(mon|tues|wednes|thurs|fri|satur|sun)day|morning|afternoon|evening|subah|shaam)\b/i;
+/** "Tomorrow 4 pm" answers "what day and time suits you?". */
+const gaveTime = (f: Pick<BriefFacts, 'mode' | 'text' | 'intent'>) => f.mode === 'reply' && f.intent !== 'question' && f.intent !== 'interested' && GAVE_TIME.test(f.text);
+
+const SUSPENSION_WANT: Partial<Record<Case, string>> = {
+  price: 'Wants to know what your help costs.',
+  details: 'Wants to know more about how you can help.',
+  interested: 'It is still suspended. Wants help.',
+};
+
 /** "Dental clinic in Pune. Wants to know the price." */
 export function ruleWant(f: BriefFacts): string {
+  if (f.suspension) return `${f.suspension}. ${gaveTime(f) ? 'Gave you a day or time.' : (SUSPENSION_WANT[caseOf(f)] ?? WANT[caseOf(f)])}`;
   const who = [f.category?.trim(), f.city?.trim() ? `in ${f.city.trim()}` : ''].filter(Boolean).join(' ');
   return who && f.category?.trim() ? `${who.charAt(0).toUpperCase()}${who.slice(1)}. ${WANT[caseOf(f)]}` : WANT[caseOf(f)];
 }
@@ -90,12 +103,28 @@ const HINGLISH_CHAT: Partial<Record<Case, string[]>> = {
   checkin: ['Hi, bas pooch raha tha, kya aap ye abhi bhi karna chahte hain? Koi sawaal ho to bataiye.'],
 };
 
+const MEET = 'Can we do a short Google Meet so I can understand the current situation? What day and time suits you?';
+/** Never a price and never a promise that the account comes back. */
+const SUSPENSION_CHAT: Partial<Record<Case, string[]>> = {
+  price: [`It depends on why Google suspended the account, so I want to look at it first. ${MEET}`, 'I can tell you once I have seen the reason for the suspension. When are you free for a short Google Meet?'],
+  details: [`I check why Google suspended the account, fix that, and then prepare the appeal with you. ${MEET}`, 'First I look for the real reason behind the suspension, then we fix it, then we appeal. When are you free for a short Google Meet, so I can see your case?'],
+  question: [`Good question. It depends on your case, so I would like to look at it with you. ${MEET}`, 'Happy to answer that. When are you free for a short Google Meet, so I can see your case?'],
+  interested: [`Thanks for confirming. ${MEET}`, 'Thanks. Please do not send another appeal yet, let us look at it together first. When are you free for a short Google Meet?'],
+  other: [`Thanks for your message. ${MEET}`, 'Thanks for getting back to me. When are you free for a short Google Meet about it?'],
+  checkin: ['Hi, just checking in. Is the Google Ads account still suspended? If you want, we can look at it together on a short Google Meet.', 'Hi, do you still need help with the suspended Google Ads account? If it is already sorted, no problem.'],
+};
+const SUSPENSION_TIME = ['Thanks, that works for me. I will send you the Google Meet link here.', 'Good, let us do that. I will send you the Google Meet link before we start.'];
+
 /** From here on a reply starts with a short sorry (the AI is told the same). */
 const LATE_DAYS = 2;
 
 /** Every reply the rules can offer for this lead, best first. Emails get a greeting and your name; a website enquiry gets one text that works on WhatsApp and by email. */
 export function ruleReplies(f: BriefFacts): string[] {
   const c = caseOf(f);
+  if (f.suspension && (gaveTime(f) || SUSPENSION_CHAT[c])) {
+    const sorry = f.mode === 'reply' && f.waitedDays >= LATE_DAYS ? 'Sorry for the late reply. ' : '';
+    return (gaveTime(f) ? SUSPENSION_TIME : SUSPENSION_CHAT[c]!).map((t) => (f.channel === 'email' ? `Hi,\n\n${sorry}${t.replace(/^Hi, (.)/, (_m, a: string) => a.toUpperCase())}\n\nBest,\n${f.me}` : `${sorry}${t}`));
+  }
   const hinglish = (f.channel === 'whatsapp' || f.channel === 'instagram') && HINGLISH.test(f.text) ? (HINGLISH_CHAT[c] ?? []) : [];
   const late = f.mode === 'reply' && f.waitedDays >= LATE_DAYS;
   return [...hinglish, ...CHAT[c]].map((t) => {

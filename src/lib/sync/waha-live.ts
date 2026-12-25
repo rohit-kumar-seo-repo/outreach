@@ -63,7 +63,8 @@ async function contactedLead(session: string, phone: string): Promise<{ ownRepli
       where c.channel = 'whatsapp' and coalesce(c.config->>'waSession', $1) = $1 and (l.phone_norm = $2 or l.wa_chat_id = $2 || '@c.us')
         and (l.sends_accepted > 0 or exists (select 1 from send_attempts sa where sa.lead_id = l.id)
              -- "Hi first" leads answer within minutes, before the sheet has told us the Hi went out
-             or (c.config->>'askFirst' = 'true' and l.sheet_state = 'ready'))
+             or (c.config->>'askFirst' = 'true' and l.sheet_state = 'ready')
+             or (c.config->>'hotReplies' = 'true' and l.sheet_state = 'queued'))
       order by (c.config->>'waSession' = $1) desc nulls last limit 1`,
     [session, phone],
   );

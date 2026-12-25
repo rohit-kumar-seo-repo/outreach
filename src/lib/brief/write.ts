@@ -8,6 +8,7 @@ import { attentionSql, laneOrderSql, MAY_NEED_YOU_SQL } from '../crm/attention';
 import { FROM, REPLY_JOIN } from '../crm/queries';
 import { fetchJson } from '../sync/http';
 import { bridgeConfigured } from '../sync/sheets-sync';
+import { asProblem, problemLine } from '../suspension/problem';
 import { localDate } from '../time';
 import { MEDIA_ONLY, type BriefMode } from './rules';
 import { BRIEF_MODE_SQL, BRIEF_REPLY_VALID_SQL, JUST_ANSWERED_SQL, MESSAGE_KEY_SQL } from './sql';
@@ -42,10 +43,11 @@ interface Job {
   /** The lead's name is a person (they came to you), not a business from a list. */
   isPerson: boolean;
   instagram: { answers?: Record<string, string | undefined> | null } | null;
+  suspension: unknown;
 }
 
 const JOB_COLS = `l.id, ${MESSAGE_KEY_SQL} as key, ${BRIEF_MODE_SQL} as mode, r.ch, r.thread, r.session, r.chat, l.name, l.category, l.city, l.country,
-  coalesce(l.needs_reply_at, r.at) as "waitingSince", (c.channel in ('instagram', 'website', 'booking') or c.config->>'wroteFirst' = 'true') as "isPerson", l.raw->'instagram' as instagram`;
+  coalesce(l.needs_reply_at, r.at) as "waitingSince", (c.channel in ('instagram', 'website', 'booking') or c.config->>'wroteFirst' = 'true') as "isPerson", l.raw->'instagram' as instagram, l.raw->'suspension' as suspension`;
 
 const WRITABLE_SQL = `r.ch in ('whatsapp', 'email', 'instagram', 'website') and not l.suppressed and ${JUST_ANSWERED_SQL} is not true and r.body is distinct from '${MEDIA_ONLY}'
   and (r.ch <> 'email' or exists (select 1 from mail_messages m where m.lead_id = l.id and m.is_outreach_reply and m.sent_at = r.at and nullif(btrim(m.body_text), '') is not null))
@@ -119,6 +121,16 @@ export async function conversation(job: Job): Promise<{ chat: Line[]; facts: str
         .map(([k, v]) => `${k}: ${v}`)
         .join('\n');
     }
+  }
+  const problem = asProblem(job.suspension);
+  if (problem) {
+    facts = [
+      `Their Google Ads account is suspended: ${problemLine(problem)}.`,
+      problem.more ? `They also said: ${problem.more}.` : '',
+      'They posted about it in the Google Ads Community; you asked whether it is still suspended and offered help to recover it.',
+      'The next step to offer is a short Google Meet to understand the situation. If they gave a day or time, confirm it and say the Meet link follows.',
+      'Never promise that the account comes back, and never talk about other services.',
+    ].filter(Boolean).join('\n');
   }
   return {
     names,

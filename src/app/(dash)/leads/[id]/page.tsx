@@ -38,6 +38,8 @@ import { present } from '@/lib/crm/present';
 import { one } from '@/lib/db';
 import { emailThreadHref, leadWorkspace, waChatHref, type TimelineItem } from '@/lib/crm/queries';
 import { CALL_OUTCOMES, STAGE_META, isStage } from '@/lib/crm/stages';
+import { SuspensionPanel } from '@/components/suspension/Parts';
+import { leadPlan } from '@/lib/suspension/list';
 import { formatDate, formatDateTime } from '@/lib/time';
 import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
 import { BringBackButton, RemoveButton } from '@/components/crm/Remove';
@@ -155,7 +157,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const w = await leadWorkspace(id);
   if (!w) notFound();
   const l = present(w.card);
-  const { me } = await briefSettings();
+  const [{ me }, suspension] = await Promise.all([briefSettings(), w.card.problem ? leadPlan(id) : null]);
   const want = wantLine(w.card, me);
   const ready = w.suppressed ? null : readyReply(w.card, me);
   const name = l.name || l.email || l.links.phoneLabel || `Lead #${l.id}`;
@@ -314,6 +316,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className="space-y-4">
+          {suspension && l.attention !== 'reply' && <SuspensionPanel leadId={l.id} name={name} data={suspension} />}
           {ahead.length > 0 && inboundShown.filter((i) => ahead.includes(i)).map((i) => <InboundPanel key={i.id} item={i} />)}
           {/* Their own words. A website form shows its own card below instead. */}
           {((l.replyText && !inboundLatest) || w.sheetReplyNote) && (
@@ -377,6 +380,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               )}
             </section>
           )}
+
+          {suspension && l.attention === 'reply' && <SuspensionPanel leadId={l.id} name={name} data={suspension} />}
 
           <Panel title="Stage">
             <StagePicker leadId={l.id} stage={l.stage} />

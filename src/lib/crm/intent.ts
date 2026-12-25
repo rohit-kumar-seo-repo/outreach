@@ -7,7 +7,7 @@ export const INTENTS = ['interested', 'question', 'callback', 'later', 'other', 
 export type Intent = (typeof INTENTS)[number];
 
 /** Bump when the rules change: stored classifications with an older version are redone. */
-export const INTENT_VERSION = 1;
+export const INTENT_VERSION = 2;
 
 export const NEEDS_YOU: Intent[] = ['interested', 'question', 'callback', 'later', 'other'];
 export const SCREENED: Intent[] = ['not_interested', 'unsubscribe', 'greeting', 'ack', 'auto'];
@@ -54,12 +54,13 @@ export function emailIntentSql(a: string): string {
     when ${a}.sentiment = 'neutral' then 'other' else coalesce(${a}.intent, 'other') end)`;
 }
 
-/** SQL: effective intent of an inbound WhatsApp message. A bare "Hi" from somebody who wrote first is them starting a conversation. */
+/** SQL: effective intent of an inbound WhatsApp message. A bare "Hi" from somebody who wrote first is them starting a conversation; in a campaign with few, valuable leads every "hello" or "ok" is worth reading. */
 export function waIntentSql(a: string): string {
   return `(case when ${a}.sentiment = 'positive' then 'interested' when ${a}.sentiment = 'not_interested' then 'not_interested'
     when ${a}.sentiment = 'unsubscribe' then 'unsubscribe' when ${a}.is_auto then 'auto'
     when ${a}.is_confirm and coalesce(${a}.intent, 'other') in ${NEEDS_YOU_SQL} then 'ack'
     when ${a}.intent = 'greeting' and ${a}.campaign_id = (select id from campaigns where config->>'wroteFirst' = 'true' limit 1) then 'other'
+    when ${a}.intent in ('greeting', 'ack') and ${a}.campaign_id = (select id from campaigns where config->>'hotReplies' = 'true' limit 1) then 'other'
     else coalesce(${a}.intent, 'other') end)`;
 }
 
@@ -84,7 +85,7 @@ const AUTO =
   /(this is an auto(mated|matic)|auto-?reply|automatic reply|out of (the )?office|i am (currently )?(out|away|on leave)|currently (unavailable|away|out of)|(will|shall) (respond|reply|get back)( to you)? (as soon as|shortly|at the earliest)|outside (of )?(our )?(business|working|office) hours|(thank(s| you) for (contacting|messaging|choosing|reaching out to|connecting with|your (message|email|enquiry|inquiry))|welcome to)[\s\S]{0,200}(how (can|may) (we|i) (help|assist)|how (we|i) (can|may) (help|assist)|our team will|we will (get back|respond|reply|contact)|someone will))/;
 
 const UNSUB =
-  /\b(unsubscribe|unsubcribe|opt[\s-]?out|stop (messag|msg|mail|email|send|contact|spam|this)|remove (me|my|us|our)|take (me|us) off|don'?t (message|msg|text|email|mail|contact|send|disturb)|do not (contact|message|email|send|disturb)|reported? (as )?spam|mat bhejo|message mat|msg mat|band karo|disturb mat)\b|^\s*stop\W*$|\bspam\b|\bblock(ed)?\b/;
+  /\b(unsubscribe|unsubcribe|opt[\s-]?out|stop (messag(e|es|ing)|msgs?|mail(s|ing)?|email(s|ing)?|send(ing)?|contact(ing)?|spam(ming)?|this)|remove (me|my|us|our)|take (me|us) off|don'?t (message|msg|text|email|mail|contact|send|disturb)|do not (contact|message|email|send|disturb)|reported? (as )?spam|mat bhejo|message mat|msg mat|band karo|disturb mat)\b|^\s*stop\W*$|\bspam\b|\bblock(ed)?\b/;
 
 const NOT_INTERESTED =
   /\b(not interested|not intrested|not intersted|not interseted|n'?t interested|no interest|no thanks|no thank ?you|no thanku|no thx|not required|not needed|don'?t need|do not need|no need|no requirement|not looking|we('re| are) (good|fine|ok|okay|sorted|covered|all set)|already (have|got|using|working|doing|tied|with|hired|done)|(own|in[- ]?house) (team|agency|developer|designer|seo|marketing)|wrong (number|person|no)|not the (right person|owner)|no budget|not (possible|at all)|don'?t (want|call)|do not (want|call)|nahi chahiye|nahin chahiye|nhi chahiye|nahi chaiye|nhi chaiye|interest nahi|interested nahi|zarurat nahi|zaroorat nahi|jarurat nahi|jarurat nhi|zarurat nhi|koi zarurat|mat karo|no sir|no mam|no ma'?am|no bro|no ji)\b/;
@@ -108,6 +109,31 @@ const QUESTION =
 
 const INTERESTED =
   /\b(interested|intrested|interseted|yes|yeah|yep|yup|yah|ya|sure|ok|okay|okk|okey|k|alright|fine|go ahead|proceed|please (send|share|call|contact|explain)|send|share|tell me|tell more|let me know|sounds good|good idea|great|nice|haan|han|ha|haa|ji|ji haan|bilkul|theek|thik|chalega|kar do|bhejo|bhej do|batao|bataiye|demo|trial|meeting|appointment|schedule|book|available)\b/;
+
+// Asked "is your account still suspended?", words like "blocked" and "not solved yet" are a yes, and "solved" is a no.
+// When in doubt it stays with you: a real lead read as a no would disappear from your lists.
+const SOLVED = '(?:sorted|resolved|recovered|restored|reinstated|solved|fixed|reactivated|unsuspended)';
+const RUNNING = '(?:working|active|running|live|back)';
+const STILL_SUSPENDED = new RegExp(
+  `\\b(?:not|never|nahi|nahin|nhi)\\b[^.?!,]{0,20}\\b(?:${SOLVED}|${RUNNING}|theek|thik|chalu)\\b|n't [^.?!,]{0,20}\\b(?:${SOLVED}|${RUNNING})\\b|\\b(?:${SOLVED}|theek|thik|chalu)\\b[^.?!,]{0,8}\\b(?:nahi|nahin|nhi)\\b|\\bnot yet\\b|\\babhi (?:tak )?(?:nahi|nahin|nhi)\\b|\\b(?:suspended|suspend|suspension|blocked|banned|disabled)\\b`,
+);
+const NO_LONGER = /\b(?:no longer|no more|not|n't|isn't|was|un-?)\s*(?:been\s*)?(?:suspended|blocked|banned|disabled)\b/;
+const SOLVED_NOW = new RegExp(
+  `\\b${SOLVED}\\b|\\b(?:is|are|it's|its|now|again|already)\\s+(?:now |again |already |fully )?${RUNNING}\\b(?! on\\b)|\\b${RUNNING} (?:now|again|fine)\\b|\\bgot (?:it|(?:the|my|our) (?:ads )?account) back\\b|\\b(?:theek|thik|chalu|chal) (?:ho )?(?:gaya|gya|gayi|raha|rha)\\b`,
+);
+/** Asking for help or agreeing on a time: then "fixed" or "back" is about something else. */
+const ABOUT_YOU = /\b(help|need|want|please|pls|can you|could you|how|chahiye|meet|meeting|call|time|am|pm|today|tomorrow|kal|(mon|tues|wednes|thurs|fri|satur|sun)day|get back|call back|revert)\b/;
+
+/** A reply to that question. Everything it does not settle is read like any other reply. */
+export function classifySuspensionReply(text: string | null | undefined, opts: { hasMedia?: boolean } = {}): Intent {
+  const base = classifyReply(text, opts);
+  if (base === 'auto') return base;
+  const t = stripQuoted(String(text ?? '')).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
+  if (/\b(unsubscribe|opt[\s-]?out|stop|remove (me|my|us|our)|(don'?t|do not) (message|msg|text|email|mail|contact|send|disturb)|spam)\b/.test(t)) return base;
+  if (STILL_SUSPENDED.test(t) && !NO_LONGER.test(t)) return ['callback', 'later', 'question'].includes(base) ? base : 'interested';
+  if ((NO_LONGER.test(t) || SOLVED_NOW.test(t)) && !['callback', 'question', 'later'].includes(base) && !ABOUT_YOU.test(t)) return 'not_interested';
+  return base;
+}
 
 /**
  * Classifies one inbound reply. `hasMedia` marks a voice note / image / document: with no text,

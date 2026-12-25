@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { AlarmClock, ArrowRight, CalendarCheck, MessageSquareText, PhoneCall, Reply, Snowflake } from 'lucide-react';
 import type { LeadCardView } from '@/lib/crm/present';
+import { problemLine } from '@/lib/suspension/problem';
 import { DismissableItem, FocusActions } from './FocusActions';
 import { StageMenu } from './LeadControls';
 import { RemoveButton, SelectCover } from './Remove';
@@ -74,6 +75,7 @@ export function LeadListItem({ lead, showStage = true, actions = false, statusMe
             <RemoveButton who={{ leadIds: [lead.id] }} name={name} className="-my-1.5 -mr-1.5" />
           </div>
           <div className="truncate text-[12.5px] text-ink-3">{subline(lead)}</div>
+          {lead.problem && <div className="truncate text-[12.5px] font-medium text-rose-800">{problemLine(lead.problem)}</div>}
           {/* What they want in one line; their own words until that is written. */}
           {(lead.want || lead.replyText) && (
             <p className="mt-1.5 flex gap-1.5 text-[13px] leading-snug text-ink-2">

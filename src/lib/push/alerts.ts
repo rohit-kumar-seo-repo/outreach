@@ -26,7 +26,7 @@ const WHATSAPP_PAUSE_MS = 5 * 60_000;
 /** Forms whose n8n workflow already WhatsApps you every enquiry (see docs/ALERTS.md). */
 const FORMS_ALREADY_ON_WHATSAPP = ['rkdigitalmedia.in', 'Builders landing page'];
 /** …and campaigns whose reply workflow WhatsApps you when a lead turns hot. */
-const CAMPAIGNS_ALREADY_ON_WHATSAPP = ['wa-india-gads', 'ig-rohit-kumar-seo', 'ig-ai-automation'];
+const CAMPAIGNS_ALREADY_ON_WHATSAPP = ['wa-india-gads', 'ig-rohit-kumar-seo', 'ig-ai-automation', 'wa-suspension-leads'];
 
 const clip = (v: string, n: number) => (v.length > n ? `${v.slice(0, n - 1).trimEnd()}…` : v);
 

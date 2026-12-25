@@ -2,7 +2,8 @@
 // history the sheet itself records (e.g. "Sent 2026-09-22T…", "FU2 Sent", TouchNumber).
 // Pure functions: unit-tested in tests/sheet-mapping.test.ts.
 import { digitsOnly, isValidEmail, normalizeEmail, normalizeMessageId, toWaChatId } from '../normalize';
-import { campaignForRow, type SheetState, type SourceDef } from '../registry';
+import { campaignForRow, registry, type SheetState, type SourceDef } from '../registry';
+import { problemOf } from '../suspension/problem';
 import { dateOnlyToNoonLocal, parseSheetTimestamp } from '../time';
 import type { SendAttemptInput } from './record';
 
@@ -47,6 +48,12 @@ function first(row: Row, cols: string[] | undefined): string | null {
   return null;
 }
 
+/** "Pune, reservations line" → "Pune". A longer remark without a city stays out. */
+function cityOf(v: string | null): string | null {
+  const city = (v ?? '').split(',')[0].trim();
+  return city && city.length <= 30 && !/\d/.test(city) ? city : null;
+}
+
 function intOrNull(v: unknown): number | null {
   const n = Number.parseInt(str(v), 10);
   return Number.isFinite(n) ? n : null;
@@ -66,13 +73,15 @@ function isoDate(v: unknown): string | null {
   return m ? m[1] : null;
 }
 
-function cleanRaw(src: SourceDef, row: Row): Row {
+export function cleanRaw(src: SourceDef, row: Row): Row {
   const omit = new Set([...(src.omitColumns ?? []), 'row_number']);
+  const max = src.rawMax ?? 500;
   const out: Row = {};
   for (const [k, v] of Object.entries(row)) {
     if (omit.has(k)) continue;
-    out[k] = typeof v === 'string' && v.length > 500 ? `${v.slice(0, 500)}…` : v;
+    out[k] = typeof v === 'string' && v.length > max ? `${v.slice(0, max)}…` : v;
   }
+  if (src.history === 'suspension') out.suspension = problemOf(row);
   return out;
 }
 
@@ -186,6 +195,29 @@ function historyFor(src: SourceDef, lead: Omit<LeadRecord, 'history'>, row: Row)
       if (state === 'failed' && !second.at) out.push(base(0, 'failed', first.at, first.quality, { errorMessage: status }));
       else if (first.at) out.push(base(0, 'accepted', first.at, first.quality));
       if (second.at) out.push(base(1, 'accepted', second.at, second.quality));
+      break;
+    }
+    case 'suspension': {
+      // First question (0), reminder (1), Google Meet request (2), backup email (3): each has its own time in the row.
+      const times = ['Asked At', 'Follow-up At', 'Meet Asked At'].map((c) => parseSheetTimestamp(row[c]));
+      const failedAt = /^failed$/i.test(status) ? Math.max(0, times.findLastIndex((t) => t.at)) : -1;
+      times.forEach((t, i) => {
+        if (t.at) out.push(base(i, i === failedAt ? 'failed' : 'accepted', t.at, t.quality, i === failedAt ? { errorMessage: 'WhatsApp did not confirm this message' } : {}));
+      });
+      const mail = str(row['Email Status']).toLowerCase();
+      const mailed = parseSheetTimestamp(row['Email Sent At']);
+      if (lead.emailNorm && mailed.at && /^(sent|replied|bounced|failed)$/.test(mail)) {
+        out.push(
+          base(3, mail === 'failed' ? 'failed' : 'accepted', mailed.at, mailed.quality, {
+            channel: 'email',
+            sender: registry().workflows.flatMap((w) => (w.campaign.source === src.key ? w.sendNodes : [])).find((n) => n.provider === 'hostinger_api')?.sender.const?.toString() ?? null,
+            recipient: lead.emailNorm,
+            provider: 'hostinger_api',
+            providerStatus: `Recorded in sheet as "${str(row['Email Status'])}"`,
+            subject: str(row['Email Subject']) || null,
+          }),
+        );
+      }
       break;
     }
   }
@@ -305,9 +337,9 @@ function mapRow(src: SourceDef, row: Row, rowKey: string, stable: boolean, dupli
       phoneNorm,
       waChatId,
       website: first(row, c.website),
-      city: first(row, c.city),
+      city: src.cityUntilComma ? cityOf(first(row, c.city)) : first(row, c.city),
       country: first(row, c.country),
-      category: first(row, c.category),
+      category: src.fixedCategory ?? first(row, c.category),
       sheetStatus,
       sheetState,
       scheduledSendAt: scheduled.at,

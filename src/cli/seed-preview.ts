@@ -15,6 +15,8 @@ import { FROM, REPLY_JOIN } from '../lib/crm/queries';
 import { deriveLeads } from '../lib/sync/derive';
 import { classifyInternal } from '../lib/sync/internal';
 import { recordSendAttempt } from '../lib/sync/record';
+import { syncOneSource } from '../lib/sync/sheets-sync';
+import { suspensionSamples } from './seed-suspension';
 
 let seed = 42;
 const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
@@ -65,7 +67,7 @@ async function main() {
   for (const src of reg.sources) {
     const slug = typeof src.campaign === 'string' ? src.campaign : src.campaign.default;
     const camp = reg.campaigns.find((c) => c.slug === slug)!;
-    if ((camp.channel !== 'email' && camp.channel !== 'whatsapp') || camp.wroteFirst) continue;
+    if ((camp.channel !== 'email' && camp.channel !== 'whatsapp') || camp.wroteFirst || src.history === 'suspension') continue;
     const source = (await q<{ id: number }>(`select id from sources where key = $1`, [src.key]))[0];
     const n = sizes[slug] ?? 30;
     await q(`update sources set last_sync_at = now(), last_success_at = now() - interval '4 minutes', last_status = 'ok', row_count = $2, columns = $3 where id = $1`, [
@@ -306,6 +308,13 @@ async function main() {
     if (name) await q(`insert into wa_contacts (chat_id, phone, name, source) values ($1, $2, $3, 'webhook')`, [`${num}@c.us`, num, name]);
   }
   await q(`insert into wa_not_leads (chat_id, name, created_by) values ('919000000205@c.us', 'Cousin Ravi (SAMPLE)', 'preview')`);
+  // Suspension leads: one in every state of the list, and a yes that waits for you.
+  await syncOneSource(reg.sources.find((s) => s.history === 'suspension')!, { rows: suspensionSamples(new Date(now)) });
+  await q(
+    `insert into wa_messages (session, message_id, chat_id, from_me, body, sent_at, source, lead_id, campaign_id)
+     select 'default', 'false_' || l.wa_chat_id || '_SAMPLESUSP', l.wa_chat_id, false, 'SAMPLE: Yes it is still suspended. Can you help us?', now() - interval '25 minutes', 'waha_api', l.id, l.campaign_id
+       from leads l where l.sheet_status = 'Needs Rohit'`,
+  );
   // Phone numbers for email leads (Ofcom's 020 7946 0xxx range is reserved for fiction).
   await q(
     `update leads l set phone = '+44 20 7946 0' || lpad((l.id % 1000)::text, 3, '0'), phone_norm = '4420794600' || lpad((l.id % 100)::text, 2, '0')
@@ -313,7 +322,7 @@ async function main() {
   );
   await deriveLeads();
   // Pipeline sample: a few worked leads with stages, reminders, calls and notes.
-  const replied = await q<{ id: number }>(`select id from leads where last_reply_at is not null and not suppressed order by last_reply_at desc`);
+  const replied = await q<{ id: number }>(`select id from leads where last_reply_at is not null and not suppressed and category is distinct from 'Google Ads suspended' order by last_reply_at desc`);
   const pipeline: [string, string | null, string | null][] = [
     ['interested', `now() - interval '2 hours'`, 'SAMPLE: Wants pricing for 3 locations; send proposal after the call.'],
     ['meeting', `now() + interval '1 day'`, 'SAMPLE: Demo booked, owner will join.'],
@@ -390,7 +399,7 @@ async function main() {
     website: [['Has two clinics, wants a call today after 4', 'Hi, this is SAMPLE. Thanks for your enquiry. I will call you today after 4. Is this number the best one to reach you?']],
   };
   for (const [ch, texts] of Object.entries(briefs)) {
-    const waiting = await q<{ id: number }>(`select l.id ${FROM} ${REPLY_JOIN} where r.ch = $1 and ${attentionSql()} is not null order by ${laneOrderSql()} limit ${texts.length}`, [ch]);
+    const waiting = await q<{ id: number }>(`select l.id ${FROM} ${REPLY_JOIN} where r.ch = $1 and c.slug <> 'wa-suspension-leads' and ${attentionSql()} is not null order by ${laneOrderSql()} limit ${texts.length}`, [ch]);
     for (const [i, { id }] of waiting.entries()) {
       await q(`insert into lead_briefs (lead_id, message_key, mode, want, reply, written_at) select l.id, ${MESSAGE_KEY_SQL}, ${BRIEF_MODE_SQL}, $2, $3, now() ${FROM} ${REPLY_JOIN} where l.id = $1`, [id, ...texts[i]]);
     }

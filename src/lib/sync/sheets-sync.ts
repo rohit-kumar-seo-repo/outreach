@@ -6,6 +6,7 @@ import { fetchJson } from './http';
 import { campaignId, recordSendAttempt } from './record';
 import { finishRun, markSource, startRun } from './runs';
 import { mapRows, type LeadRecord } from './sheet-mapping';
+import { readSwitch } from '../suspension/switch';
 
 export interface BridgeResponse {
   ok: boolean;
@@ -86,8 +87,9 @@ async function upsertLead(sourceId: number, lead: LeadRecord, client: Parameters
   );
 }
 
-export async function syncOneSource(src: SourceDef): Promise<{ rows: number; history: number }> {
-  const res = await fetchSource(src.key);
+/** `res`: rows that were already read (sample data and tests); otherwise they are read through the bridge. */
+export async function syncOneSource(src: SourceDef, res?: Pick<BridgeResponse, 'rows' | 'url'>): Promise<{ rows: number; history: number }> {
+  res ??= await fetchSource(src.key);
   const leads = mapRows(src, res.rows);
   const columns = Array.from(new Set(res.rows.flatMap((r) => Object.keys(r)))).filter((k) => k !== 'row_number');
   const source = await one<{ id: number; row_count: number | null }>('select id, row_count from sources where key = $1', [src.key]);
@@ -135,6 +137,7 @@ export async function syncOneSource(src: SourceDef): Promise<{ rows: number; his
     }
     await q('update sources set external_url = coalesce($2, external_url) where id = $1', [source.id, res.url ?? null], c);
   });
+  if (src.history === 'suspension') await readSwitch(res.rows);
   await markSource(src.key, true, null, { rowCount: res.rows.length, columns });
   return { rows: res.rows.length, history };
 }

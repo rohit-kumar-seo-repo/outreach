@@ -12,6 +12,7 @@ import { makeLead, markNotLead, removeWroteFirstLead, setNewPeople, settleLead, 
 import { sendWaReply, type ReplyResult } from '@/lib/whatsapp/reply';
 import { MEDIA_LIMITS, deleteMedia, renderTemplate, saveMedia } from '@/lib/whatsapp/templates';
 import { env } from '@/lib/env';
+import { tookOver } from '@/lib/suspension/hooks';
 
 async function guard(): Promise<string> {
   await assertSameOrigin();
@@ -175,7 +176,8 @@ export async function sendWaReplyAction(_prev: WaReplyState, form: FormData): Pr
       actor,
     ]);
     // You answered: the lead stops waiting on you right away (the sync confirms it later).
-    await q(`update leads set last_outbound_at = greatest(last_outbound_at, now()) where ${LEADS_OF_CHAT}`, [String(form.get('session') ?? ''), String(form.get('chatId') ?? '')]);
+    const leads = await q<{ id: number }>(`update leads set last_outbound_at = greatest(last_outbound_at, now()) where ${LEADS_OF_CHAT} returning id`, [String(form.get('session') ?? ''), String(form.get('chatId') ?? '')]);
+    await tookOver(leads.map((l) => l.id), 'talking', actor);
   }
   revalidatePath(`${WA_PATH}/inbox`);
   revalidatePath('/');

@@ -2,6 +2,7 @@
 // there, the built-in one until then. Null when there is nothing to answer.
 import type { LeadCard } from '../crm/queries';
 import { caseOf, ruleReplies, ruleWant, type BriefFacts } from './rules';
+import { problemLine } from '../suspension/problem';
 import { CHECKIN_AFTER_HOURS } from './sql';
 
 export interface Ready {
@@ -14,7 +15,7 @@ export interface Ready {
 /** Where a reply can be written. Forum posts bring their own reply; a booked call needs none. */
 const ANSWERABLE = ['whatsapp', 'email', 'instagram', 'website'];
 
-type Card = Pick<LeadCard, 'id' | 'attention' | 'replyChannel' | 'replyIntent' | 'replyText' | 'replyAt' | 'needsReplyAt' | 'category' | 'city' | 'want' | 'aiReply' | 'briefMode' | 'bookedAt' | 'answeredAt'>;
+type Card = Pick<LeadCard, 'id' | 'attention' | 'replyChannel' | 'replyIntent' | 'replyText' | 'replyAt' | 'needsReplyAt' | 'category' | 'city' | 'want' | 'aiReply' | 'briefMode' | 'bookedAt' | 'answeredAt'> & { problem?: LeadCard['problem'] };
 
 export function factsOf(c: Card, me: string, now = new Date()): BriefFacts {
   const since = c.briefMode === 'reply' ? (c.needsReplyAt ?? c.replyAt) : null;
@@ -27,6 +28,7 @@ export function factsOf(c: Card, me: string, now = new Date()): BriefFacts {
     city: c.city,
     waitedDays: since ? Math.max(0, Math.floor((now.getTime() - since.getTime()) / 86_400_000)) : 0,
     me,
+    suspension: c.problem ? problemLine(c.problem) : null,
   };
 }
 

@@ -24,7 +24,7 @@ const fieldRef = z.object({
    * payload and the actual send node, so the immediate input no longer carries those fields. */
   node: z.string().optional(),
   template: z.string().optional(),
-  transform: z.enum(['minus_one', 'plus_one', 'fu_status', 'fu_suffix']).optional(),
+  transform: z.enum(['minus_one', 'plus_one', 'fu_status', 'fu_suffix', 'followup_word']).optional(),
 });
 
 const sendNode = z.object({
@@ -100,12 +100,20 @@ const source = z.object({
   blankStatus: z.enum(SHEET_STATES),
   requireDraft: z.boolean().optional(),
   statusRules: z.array(statusRule),
-  history: z.enum(['status_sent_iso', 'touch_sequence', 'status_sent_date', 'fu_status', 'stage_counter', 'wa_status', 'two_step']),
+  history: z.enum(['status_sent_iso', 'touch_sequence', 'status_sent_date', 'fu_status', 'stage_counter', 'wa_status', 'two_step', 'suspension']),
   // Follow-ups stored as separate rows: pattern captures (lead key, step) from `column`, e.g. "^(.*)-fu(\\d+)$".
   touchRows: z.object({ column: z.string(), pattern: z.string() }).optional(),
   omitColumns: z.array(z.string()).optional(),
   /** Rows that are not leads (parked by hand, test numbers): left out completely. */
   skipRows: z.array(z.object({ column: z.string(), regex: z.string() })).optional(),
+  /** What every lead of this list is, shown where other lists show the kind of business. */
+  fixedCategory: z.string().optional(),
+  /** The city column also holds remarks: the city is the part before the first comma. */
+  cityUntilComma: z.boolean().optional(),
+  /** Longest cell kept as it is (default 500 characters); longer ones are cut. */
+  rawMax: z.number().optional(),
+  /** Sheet statuses that decide the pipeline stage (first match wins) until a person picks a stage in the app. */
+  stageRules: z.array(z.object({ match: z.string(), stage: z.enum(['contacted', 'lost']) })).optional(),
 });
 
 const campaign = z.object({
@@ -119,6 +127,8 @@ const campaign = z.object({
   waSession: z.string().optional(),
   /** WhatsApp: the first message only asks who they are and n8n answers a yes with the pitch, so that first yes is not a lead yet. */
   askFirst: z.boolean().optional(),
+  /** Few, valuable leads: whatever they answer (except "later") is one to answer right away. */
+  hotReplies: z.boolean().optional(),
   /** WhatsApp: nothing is sent; the leads here wrote to one of your numbers first. */
   wroteFirst: z.boolean().optional(),
   followup: z.object({
