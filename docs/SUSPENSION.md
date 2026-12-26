@@ -25,7 +25,7 @@ Four n8n workflows send the messages and read the replies; the app never sends a
 | First question and reminder | 2 to 3 PM (10 to 11 PM for numbers starting with 1 or 5), at most 3 new businesses and 3 reminders a day. The reminder goes out 3 days after the question |
 | Reply handler | A yes gets the second message after 1 to 3 minutes; anything unclear is yours; a no closes the lead |
 | Backup email | Weekdays 11 AM to 12, at most 2 a day, only without an answer on WhatsApp |
-| Reply alert | Sends you a WhatsApp message |
+| Reply alert | Every 10 minutes: an answer to the backup email stops the automatic messages. The app sends the alert (see below) |
 
 A lead only gets messages while its status is `Approved` (then `Asked`, â€¦) and the switch is `ON`.
 
@@ -49,6 +49,8 @@ The app cannot write to the sheet itself. The n8n workflow "Outreach Dashboard â
 ## Replies
 
 - Read as answers to "is it still suspended?" (`classifySuspensionReply()` in `src/lib/crm/intent.ts`): "blocked" and "not yet" are a yes here, "it is solved now" is a no. In doubt it stays with you.
+- **Alerts come only from the app.** The WhatsApp messages n8n sent to your own number for these leads are off since 26 December 2026: in "2 Reply Handler" the node "Alert Rohit" is disabled, in "4 Reply Alert" the step before it goes straight to "Mark Handled". Problems with sending still come on WhatsApp from "1 Sender".
+- An answer to the backup email counts too, also from a colleague at the same company or with the same subject from another address (`matchInbound()` in `src/lib/sync/matching.ts`).
 - Anything they say puts the lead in **Now** and buzzes once. A bare "hello" or "ok" waits on Today without a buzz.
 - With two questions, the answer to the first one stays silent, because the second question follows by itself. If it does not follow within 6 minutes, the lead is yours (`is_confirm` in `src/lib/sync/wa-store.ts`).
 - The ready reply offers a short Google Meet, never a price or a promise.

@@ -199,4 +199,36 @@ d('suspension leads', () => {
     expect(await names('now')).toEqual(['Sample Movers: interested']);
     expect(await names('today')).toEqual(['Sample Hello: other']); // visible, but no buzz
   });
+
+  it('an answer to the backup email buzzes too, also from another address of the business', async () => {
+    const { runMatching } = await import('@/lib/sync/matching');
+    const { classifyReplies } = await import('@/lib/sync/intent-sync');
+    const { runLeadAlerts } = await import('@/lib/push/alerts');
+    const mailed = (n: number, name: string, over: Row = {}) =>
+      suspensionSample(`S32${n}`, name, { Status: 'Followed Up', 'Asked At': new Date(Date.now() - 80 * 3600_000).toISOString(), Email: `owner@business${n}.invalid`, 'Email Subject': `Sample subject ${n}`, 'Email Status': 'Sent', 'Email Sent At': new Date(Date.now() - 3600_000).toISOString(), ...over });
+    sheet.push(mailed(1, 'Same Address'), mailed(2, 'Colleague'), mailed(3, 'Other Mailbox', { Email: 'sample.three@gmail.com' }), mailed(4, 'Says No'), mailed(5, 'Silent', { Email: 'sample.five@gmail.com' }), mailed(6, 'Away'));
+    await read();
+    const box = (await db.one<{ mailbox_id: number }>(`select mailbox_id from send_attempts where channel = 'email' and mailbox_id is not null limit 1`))!.mailbox_id;
+    let uid = 0;
+    const mail = (from: string, subject: string, body: string, kind = 'message') =>
+      db.q(
+        `insert into mail_messages (mailbox_id, folder, uid, direction, kind, sent_at, from_addr, counterpart, subject, body_text, thread_key, body_fetched_at) values ($1, 'INBOX', $2::int, 'inbound', $6, now() - interval '5 minutes', $3, $3, $4, $5, 't' || $2::int, now())`,
+        [box, ++uid, from, subject, body, kind],
+      );
+    await mail('owner@business1.invalid', 'A new subject', 'Yes, please help us');
+    await mail('accounts@business2.invalid', 'Hello', 'Can you tell me how long it takes?');
+    await mail('sample.owner@gmail.com', 'Re: RE: Sample subject 3', 'We changed the website last month');
+    await mail('owner@business4.invalid', 'Re: Sample subject 4', 'Not interested');
+    await mail('stranger@gmail.com', 'Buy our leads', 'Best price for you');
+    await mail('owner@business6.invalid', 'Automatic reply: Sample subject 6', 'I am away', 'auto_reply');
+    await runMatching();
+    await classifyReplies();
+    await (await import('@/lib/sync/derive')).deriveLeads();
+    await runLeadAlerts();
+    const titles = async () => (await db.q<{ title: string }>(`select title from lead_alerts order by title`)).map((r) => r.title);
+    expect(await titles()).toEqual(['Asked a question: Colleague', 'Said yes: Same Address', 'Wrote back: Other Mailbox']);
+    await runMatching();
+    await runLeadAlerts();
+    expect(await titles()).toHaveLength(3); // once each
+  });
 });

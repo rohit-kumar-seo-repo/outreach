@@ -3,7 +3,8 @@
 //  * links Sent-folder copies to n8n send attempts (fills Message-IDs the Hostinger API does not return),
 //  * records outreach sends that exist only in a Sent folder,
 //  * matches inbound replies and bounces to leads/campaigns.
-// Only reliable signals set lead_id; a domain-only match is stored as a suggestion and never counted.
+// Only reliable signals set lead_id; a domain-only match is stored as a suggestion and never counted, except on a
+// short list of valuable leads (hotReplies), where missing an answer is worse than a wrong guess.
 import { env } from '../env';
 import { q, tx } from '../db';
 import { classifyInternal } from './internal';
@@ -162,14 +163,31 @@ async function matchInbound(): Promise<void> {
        select distinct on (m.id) m.id as mid, l.id as lead_id, l.campaign_id
          from mail_messages m
          join leads l on l.email_norm = m.from_addr
-         join campaigns c on c.id = l.campaign_id and c.channel = 'email'
          join lateral (select max(sa.occurred_at) as last_at, count(*) as n from send_attempts sa
-                        where sa.lead_id = l.id and sa.result = 'accepted' and (sa.occurred_at is null or ${sentFrom} <= m.sent_at)) s on s.n > 0
+                        where sa.lead_id = l.id and sa.channel = 'email' and sa.result = 'accepted' and (sa.occurred_at is null or ${sentFrom} <= m.sent_at)) s on s.n > 0
         where m.direction = 'inbound' and m.kind in ('message', 'auto_reply') and m.match_method is null
         order by m.id, s.last_at desc nulls last, l.is_duplicate, l.id)
      update mail_messages m set lead_id = cand.lead_id, campaign_id = cand.campaign_id, match_method = 'sender_email', match_confidence = 'medium'
        from cand where m.id = cand.mid`,
     [env.timezone],
+  );
+  // (b2) Valuable leads: also a colleague at the same company, or the same subject from another address.
+  await q(
+    `with cand as (
+       select distinct on (m.id) m.id as mid, l.id as lead_id, l.campaign_id
+         from mail_messages m
+         join send_attempts sa on sa.channel = 'email' and sa.result = 'accepted' and sa.mailbox_id = m.mailbox_id
+          and (sa.occurred_at is null or ${sentFrom} <= m.sent_at)
+         join leads l on l.id = sa.lead_id and l.email_norm is not null
+         join campaigns c on c.id = l.campaign_id and c.config->>'hotReplies' = 'true'
+         cross join lateral (select split_part(m.from_addr, '@', 2) = split_part(l.email_norm, '@', 2) and not (split_part(m.from_addr, '@', 2) = any($2)) as company) x
+        where m.direction = 'inbound' and m.kind in ('message', 'auto_reply') and m.match_method is null
+          and (x.company or btrim(coalesce(sa.subject, '')) <> ''
+               and lower(btrim(regexp_replace(m.subject, '^(\\s*(re|fwd?)\\s*:)+', '', 'i'))) = lower(btrim(sa.subject)))
+        order by m.id, x.company desc, sa.occurred_at desc nulls last, l.id)
+     update mail_messages m set lead_id = cand.lead_id, campaign_id = cand.campaign_id, match_method = 'sender_email', match_confidence = 'medium'
+       from cand where m.id = cand.mid`,
+    [env.timezone, FREE_MAIL],
   );
   // (c) Same company domain only: stored as a suggestion, shown as Unmatched, never counted.
   await q(
