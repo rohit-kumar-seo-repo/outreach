@@ -6,7 +6,7 @@ import { recordIntegrationError, resolveIntegrationErrors } from '../errors';
 import { fetchJson } from './http';
 import { finishRun, markSource, startRun } from './runs';
 import { wroteFirstSql } from '../whatsapp/first-contact';
-import { phoneFromJid, recordWaMessage, rememberContact } from './wa-store';
+import { phoneFromJid, recordWaMessage, rememberContact, typedBy } from './wa-store';
 
 export interface WahaSession {
   name: string;
@@ -101,6 +101,7 @@ export async function pullChat(session: string, chat: string, typedOnly = true):
       ack: typeof m.ack === 'number' ? m.ack : null,
       sentAt: new Date(m.timestamp * 1000),
       source: 'waha_api',
+      typed: typedBy(m),
     });
   }
   return msgs.length;

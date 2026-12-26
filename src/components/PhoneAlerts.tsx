@@ -2,7 +2,6 @@
 
 // Turning phone alerts on for this device, and the small helpers that go with it (icon number, "opened" mark).
 import { BellRing, Check, Loader2, Share, X } from 'lucide-react';
-import Link from 'next/link';
 import { useCallback, useEffect, useState, useTransition } from 'react';
 import { deviceKnown, markSeen, removeDevice, saveDevice, saveMyNumber, sendTestAlert, sendWhatsAppTest, updatePushSettings } from '@/app/actions/push';
 import type { PushSettings } from '@/lib/push/settings';
@@ -281,8 +280,8 @@ export function PhoneAlertsPanel({ publicKey, settings, myNumberEnds, myNumberSe
       </section>
 
       <section className="card divide-y divide-line px-5 py-2">
-        <Toggle on={s.now} label="A lead lands in Now" help="Someone wrote, filled in a form or asked for a call. Also booked calls, and 15 minutes before one." onChange={(v) => save({ now: v })} />
-        <Toggle on={s.repeat} label="Second buzz after 15 minutes" help="Once, only if you have not opened the lead" onChange={(v) => save({ repeat: v })} />
+        <Toggle on={s.now} label="A lead needs you now" help="One buzz per lead until you answer. Also booked calls, and 15 minutes before one." onChange={(v) => save({ now: v })} />
+        <Toggle on={s.repeat} label="Second buzz after 15 minutes" help="Once, only if you neither opened nor answered it" onChange={(v) => save({ repeat: v })} />
         <Toggle on={s.morning} label="Morning message at 8:30" help="Who needs you today, in one message" onChange={(v) => save({ morning: v })} />
         <Toggle on={s.whatsapp} label="Hot leads on WhatsApp too" help="The same leads as a message to your own WhatsApp" onChange={(v) => save({ whatsapp: v })} />
         {s.whatsapp && <MyWhatsApp ends={myNumberEnds} isSet={myNumberSet} />}
@@ -323,9 +322,6 @@ export function PhoneAlertsPanel({ publicKey, settings, myNumberEnds, myNumberSe
           </ul>
         </section>
       )}
-      <p className="px-1 text-[12.5px] text-ink-3">
-        Leads in Today and When free never buzz. They wait for you on <Link href="/" className="link">Today</Link>.
-      </p>
     </div>
   );
 }

@@ -94,8 +94,8 @@ d('a working day', () => {
     ))!;
     return { id, num };
   };
-  const said = async (l: { id: number; num: string }, body: string, minutesAgo: number, fromMe = false) =>
-    (await import('@/lib/sync/wa-store')).recordWaMessage({ session: 'default', messageId: `x_${l.num}_M${++n}ABCDEFGH`, chatId: `${l.num}@c.us`, fromMe, body, hasMedia: false, ack: null, sentAt: new Date(Date.now() - minutesAgo * MIN), source: 'waha_api' });
+  const said = async (l: { id: number; num: string }, body: string, minutesAgo: number, fromMe = false, typed: boolean | null = null, hasMedia = false) =>
+    (await import('@/lib/sync/wa-store')).recordWaMessage({ session: 'default', messageId: `x_${l.num}_M${++n}ABCDEFGH`, chatId: `${l.num}@c.us`, fromMe, body, hasMedia, ack: null, sentAt: new Date(Date.now() - minutesAgo * MIN), source: 'waha_api', typed });
   const derive = async () => (await import('@/lib/sync/derive')).deriveLeads();
   const lanes = async () => Object.fromEntries((await (await import('@/lib/crm/queries')).listPipeline({ view: 'focus', limit: 50 })).rows.map((r) => [r.name, r.lane]));
   const alerts = async (at = new Date()) => (await import('@/lib/push/alerts')).runLeadAlerts(at);
@@ -243,6 +243,113 @@ d('a working day', () => {
       server.close();
     }
   }, 20_000);
+
+  describe('calm alerts', () => {
+    const QUESTION = 'SAMPLE: Hi, I saw your post in the Google Ads Community. Is the account still suspended?';
+    const suspended = (name: string, row: Record<string, string> = {}) =>
+      lead('wa-suspension-leads', name, { contacted: 600, state: 'sent' }).then(async (l) => {
+        await db.q('update leads set raw = $2 where id = $1', [l.id, JSON.stringify({ 'Message 1': QUESTION, 'Meet Message': 'SAMPLE: Can we do a short Google Meet?', Status: 'Asked', ...row })]);
+        return l;
+      });
+    /** The app as it was `ago` minutes ago: sorts the messages so far and sends what is due. */
+    const at = async (ago: number) => {
+      await derive();
+      await alerts(new Date(Date.now() - ago * MIN));
+    };
+    const titles = () => phone.map((m) => m.title);
+
+    it('one long chat does not buzz again and again', async () => {
+      const l = await suspended('Sample Computers');
+      await said(l, QUESTION, 500, true, false);
+      await said(l, 'yess', 300);
+      await at(300);
+      expect(titles()).toEqual(['Said yes: Sample Computers']);
+      await at(284); // 15 minutes later, neither opened nor answered
+      expect(titles()).toEqual(['Said yes: Sample Computers', 'Still waiting: Sample Computers']);
+      await said(l, 'we changed the website last month', 280);
+      await said(l, 'and the billing address is new', 279);
+      for (const ago of [279, 260, 248, 235]) await at(ago);
+      expect(titles()).toHaveLength(2); // they still wait for the same answer
+      await said(l, 'I understand. I will look at it and write to you.', 230, true, true);
+      await at(229);
+      await said(l, 'Ok', 190);
+      for (const ago of [190, 170, 150, 5]) await at(ago);
+      expect(titles()).toHaveLength(2);
+      expect(await lanes()).toEqual({ 'Sample Computers': 'today' }); // visible, but nothing to rush for
+    });
+
+    it('while you are chatting, only a message left open for 15 minutes buzzes, once', async () => {
+      const l = await suspended('Sample Travels');
+      await said(l, QUESTION, 500, true, false);
+      await said(l, 'Can you share the policy name?', 120, true, true);
+      await said(l, 'Unacceptable business practices', 110);
+      await at(110);
+      await at(100);
+      expect(titles()).toEqual([]);
+      await at(94);
+      await at(70);
+      expect(titles()).toEqual(['Waiting for your answer: Sample Travels']);
+      await said(l, 'Did you change the website?', 60, true, true);
+      await said(l, 'Yes we did', 55);
+      await said(l, 'Good. What day suits you?', 50, true, true); // answered in time
+      await at(30);
+      expect(titles()).toHaveLength(1);
+    });
+
+    it('a hello waits on Today without a buzz, details buzz with their own words, a call request always gets through', async () => {
+      const [hello, voice, asks] = [await suspended('Hello'), await suspended('Voice'), await suspended('Asks')];
+      for (const l of [hello, voice, asks]) await said(l, QUESTION, 500, true, false);
+      await said(hello, 'sir Namskar', 40);
+      await at(40);
+      await at(20);
+      expect(titles()).toEqual([]);
+      expect(await lanes()).toEqual({ Hello: 'today' });
+      await said(voice, '', 19, false, null, true);
+      await at(19);
+      await said(asks, 'What are your charges?', 18);
+      await at(18);
+      await said(asks, 'Please call me', 16);
+      await at(16);
+      expect(titles()).toEqual(['Sent a voice note or a file: Voice', 'Asked your price: Asks', 'Asked for a call: Asks']);
+    });
+
+    it('two questions: "yes, right number" stays silent, the answer about help buzzes', async () => {
+      const two = { 'Message 1': 'SAMPLE: Hi, is this the right number?', 'Meet Message': 'SAMPLE: Thank you. I saw a post about a suspended account. Are you looking for help?' };
+      const [l, stuck, old] = [await suspended('Right Number', two), await suspended('Nothing Followed', two), await suspended('Asks First', two)];
+      for (const x of [l, stuck, old]) await said(x, two['Message 1'], 60, true, false);
+      await said(l, 'Yes', 3);
+      await at(3);
+      expect(titles()).toEqual([]);
+      expect(await lanes()).toEqual({});
+      await said(l, two['Meet Message'], 2, true, false);
+      await said(l, 'yes please', 1);
+      await at(1);
+      expect(titles()).toEqual(['Said yes: Right Number']);
+      // The second question never went out (switched off, or n8n was not sure): then it is yours.
+      await said(stuck, 'Yes it is', 10);
+      await at(0);
+      expect(titles().at(-1)).toBe('Said yes: Nothing Followed');
+      await said(old, 'call me now', 1); // never held back
+      await at(0);
+      expect(titles().at(-1)).toBe('Asked for a call: Asks First');
+    });
+
+    it('several messages in the night are one line per lead in the morning', async () => {
+      const { savePushSettings } = await import('@/lib/push/settings');
+      const l = await suspended('Night Lead');
+      await said(l, QUESTION, 590, true, false);
+      // A night that ends with the hour it is now.
+      const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+      await savePushSettings({ quiet: true, quietStart: (hour + 15) % 24, quietEnd: hour });
+      await said(l, 'Yes', 400);
+      await at(400);
+      await said(l, 'Still suspended, please help', 100);
+      await at(100);
+      expect(titles()).toEqual([]);
+      await at(0);
+      expect(titles()).toEqual(['Is interested: Night Lead']);
+    });
+  });
 
   it('a problem not seen for two days stops asking for attention; one that keeps coming back stays', async () => {
     const { closeOldIntegrationErrors, recordIntegrationError } = await import('@/lib/errors');

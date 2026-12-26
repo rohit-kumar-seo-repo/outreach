@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classifyReply, needsYou, stripQuoted, type Intent } from '@/lib/crm/intent';
+import { classifyReply, needsYou, onlyNods, stripQuoted, type Intent } from '@/lib/crm/intent';
+import { whatHappened } from '@/lib/push/words';
 
 const cases: [string, Intent][] = [
   // Real replies seen on the WhatsApp India and email campaigns.
@@ -19,6 +20,9 @@ const cases: [string, Intent][] = [
   ['Hello sir', 'greeting'],
   ['Good morning 🙏', 'greeting'],
   ['hii', 'greeting'],
+  ['sir Namskar', 'greeting'],
+  ['Namaskaar ji', 'greeting'],
+  ['yess', 'interested'],
   ['Thanks', 'ack'],
   ['Thank you sir', 'ack'],
   ['Ok thanks', 'ack'],
@@ -71,5 +75,27 @@ describe('classifyReply', () => {
     expect(needsYou('not_interested')).toBe(false);
     expect(needsYou('greeting')).toBe(false);
     expect(needsYou('auto')).toBe(false);
+  });
+});
+
+describe('"ok" and what an alert says', () => {
+  it('an "ok" is a yes to a question, and only a nod to anything else you typed', () => {
+    expect(onlyNods('Ok', 'I will check it and write to you tomorrow.')).toBe(true);
+    expect(onlyNods('ok sir 👍', 'We will start on Monday')).toBe(true);
+    expect(onlyNods('okay', 'I will send you the details in the evening')).toBe(true);
+    for (const asked of ['Shall I send the details?', 'Can we talk at 5', 'Please share the policy name', 'Send me the policy name', 'Kab free ho aap', 'What day suits you']) expect(onlyNods('Ok', asked)).toBe(false);
+    expect(onlyNods('Ok, but it is still blocked', 'I will check it.')).toBe(false);
+    expect(onlyNods('Ok', null)).toBe(false); // not known what you wrote: it stays a yes
+  });
+
+  it('says "yes" only when they said yes', () => {
+    const t = (said: string, hasMedia = false) => whatHappened({ intent: classifyReply(said, { hasMedia }), said, hasMedia });
+    expect(['yess', 'Yes please send', 'haan ji', 'ok'].map((s) => t(s))).toEqual(Array(4).fill('Said yes'));
+    expect(t('I am interested')).toBe('Is interested');
+    expect(t('How much do you charge?')).toBe('Asked your price');
+    expect(t('Who are you?')).toBe('Asked a question');
+    expect(t('Please call me')).toBe('Asked for a call');
+    expect(t('', true)).toBe('Sent a voice note or a file');
+    expect(t('we changed the website last month')).toBe('Wrote back');
   });
 });

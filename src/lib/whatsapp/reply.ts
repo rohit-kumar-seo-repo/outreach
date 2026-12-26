@@ -139,6 +139,7 @@ export async function sendWaReply(req: WaReplyRequest, actor: string): Promise<R
       ack: 0,
       sentAt: new Date(),
       source: 'dashboard_reply',
+      typed: true,
     });
   }
   return describe(saved!);

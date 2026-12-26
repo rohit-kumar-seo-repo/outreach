@@ -195,7 +195,8 @@ d('suspension leads', () => {
     await say('S309', 'Hello');
     await classifyReplies();
     await (await import('@/lib/sync/derive')).deriveLeads();
-    const now = (await listPipeline({ view: 'focus', lane: 'now' })).rows.map((r) => `${r.name}: ${r.replyIntent}`).sort();
-    expect(now).toEqual(['Sample Hello: other', 'Sample Movers: interested']);
+    const names = async (lane: 'now' | 'today') => (await listPipeline({ view: 'focus', lane })).rows.map((r) => `${r.name}: ${r.replyIntent}`).sort();
+    expect(await names('now')).toEqual(['Sample Movers: interested']);
+    expect(await names('today')).toEqual(['Sample Hello: other']); // visible, but no buzz
   });
 });

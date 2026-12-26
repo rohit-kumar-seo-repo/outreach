@@ -8,7 +8,10 @@ export const SUSPENSION_SOURCE = 'suspension_leads_sheet';
 export const SWITCH_ROW = 'SWITCH';
 
 const TZ = 'Asia/Kolkata';
-const WHATSAPP_HOURS = { from: 14, to: 15, label: '2 to 3 PM' };
+const DAYTIME = { from: 14, to: 15, label: '2 to 3 PM' };
+/** Numbers starting with 1 or 5 (the Americas): their morning. */
+const AMERICAS = { from: 22, to: 23, label: '10 to 11 PM' };
+const whatsappHours = (row: Row) => (/^[15]/.test(cell(row, 'WhatsApp Number').replace(/\D/g, '')) ? AMERICAS : DAYTIME);
 const EMAIL_HOURS = { from: 11, to: 12, label: '11 AM to 12' };
 export const REMINDER_DAYS = 3;
 
@@ -82,13 +85,17 @@ function emailDay(row: Row, now: Date, notBefore?: string): string | null {
   return nextDay(notBefore && notBefore > from ? notBefore : from, EMAIL_HOURS, now, true);
 }
 
+/** Newer leads get two questions: first only whether it is the right number, then whether they want help (n8n tells them apart the same way). */
+export const twoQuestions = (row: Row) => /suspen/i.test(cell(row, 'Meet Message'));
+
 export function plannedMessages(row: Row, now = new Date()): PlannedMessage[] {
   const status = statusOf(row);
   const stopped = STOPPED.includes(status);
   const [first, reminder, meet, email] = ['Asked At', 'Follow-up At', 'Meet Asked At', 'Email Sent At'].map((c) => at(row, c));
   const sent = (d: Date) => `Sent ${dayText(dayOf(d), now)}`;
   const from = cell(row, 'Send From');
-  const firstDay = isDay(from) ? nextDay(from, WHATSAPP_HOURS, now) : null;
+  const hours = whatsappHours(row);
+  const firstDay = isDay(from) ? nextDay(from, hours, now) : null;
   const out: PlannedMessage[] = [
     {
       id: 'first',
@@ -96,7 +103,7 @@ export function plannedMessages(row: Row, now = new Date()): PlannedMessage[] {
       ...(first
         ? { state: 'sent' as const, when: status === 'Failed' && !reminder ? 'Could not be delivered' : sent(first) }
         : status === 'Approved' && firstDay
-          ? { state: 'next' as const, when: `${upper(dayText(firstDay, now))}, ${WHATSAPP_HOURS.label}` }
+          ? { state: 'next' as const, when: `${upper(dayText(firstDay, now))}, ${hours.label}` }
           : status === 'Draft'
             ? { state: 'maybe' as const, when: firstDay ? `${upper(dayText(firstDay, now))}, once you approve it` : 'Once you approve it' }
             : { state: 'off' as const, when: status === 'No WhatsApp' ? 'Not on WhatsApp' : 'Will not go out' }),
@@ -109,7 +116,7 @@ export function plannedMessages(row: Row, now = new Date()): PlannedMessage[] {
       ...(reminder
         ? { state: 'sent' as const, when: sent(reminder) }
         : status === 'Asked' && first
-          ? { state: 'next' as const, when: `${upper(dayText(nextDay(plus(dayOf(first), REMINDER_DAYS), WHATSAPP_HOURS, now), now))}, ${WHATSAPP_HOURS.label}, if there is no answer` }
+          ? { state: 'next' as const, when: `${upper(dayText(nextDay(plus(dayOf(first), REMINDER_DAYS), hours, now), now))}, ${hours.label}, if there is no answer` }
           : ['Draft', 'Approved'].includes(status)
             ? { state: 'maybe' as const, when: `${REMINDER_DAYS} days later, if there is no answer` }
             : { state: 'off' as const, when: 'Not needed' }),
@@ -118,14 +125,14 @@ export function plannedMessages(row: Row, now = new Date()): PlannedMessage[] {
     },
     {
       id: 'meet',
-      title: 'Google Meet request',
+      title: twoQuestions(row) ? 'Second question' : 'Google Meet request',
       ...(meet
         ? { state: 'sent' as const, when: sent(meet) }
         : status === 'Meet Due'
           ? { state: 'next' as const, when: 'In a few minutes' }
           : stopped || UNREACHED.includes(status) || status === 'Meet Asked'
             ? { state: 'off' as const, when: 'Not needed' }
-            : { state: 'maybe' as const, when: 'A few minutes after they say yes' }),
+            : { state: 'maybe' as const, when: twoQuestions(row) ? 'A few minutes after they answer' : 'A few minutes after they say yes' }),
       text: cell(row, 'Meet Message'),
       column: !meet && ['Draft', 'Approved', 'Asked', 'Followed Up'].includes(status) ? 'Meet Message' : null,
     },
@@ -195,9 +202,9 @@ export function planOf(row: Row, on: boolean, now = new Date()): Plan {
     case 'Followed Up':
       return { ...base, group: 'waiting', line: `${paused}Reminder sent ${messages[1].when.replace('Sent ', '')}, no answer yet.${mailLine}` };
     case 'Meet Due':
-      return { ...base, group: 'waiting', line: `${paused}Said yes. The Google Meet request goes out in a few minutes.` };
+      return { ...base, group: 'waiting', line: `${paused}${twoQuestions(row) ? 'It is the right number. The question about help' : 'Said yes. The Google Meet request'} goes out in a few minutes.` };
     case 'Meet Asked':
-      return { ...base, group: 'waiting', line: 'Said yes and was asked for a day and time. Waiting for the answer.' };
+      return { ...base, group: 'waiting', line: twoQuestions(row) ? 'It is the right number. Asked if they want help, waiting for the answer.' : 'Said yes and was asked for a day and time. Waiting for the answer.' };
     case 'Needs Rohit':
       return { ...base, group: 'you', automatic: false, line: 'Wrote back. Your turn, nothing goes out by itself.' };
     case 'Rohit Talking':

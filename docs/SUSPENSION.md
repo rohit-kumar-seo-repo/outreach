@@ -14,14 +14,16 @@ Businesses that posted in the Google Ads Community because their account is susp
 | Message 1, Follow-up, Meet Message, Email | The four messages, each with its day. You can change the three WhatsApp texts until they are sent |
 | The row `SWITCH` | The on/off switch at the top of the page |
 
+The second message (column "Meet Message") comes in two kinds. When it mentions the suspension, the lead has **two questions**: first only "Is this the right number for …?", then whether they want help. Otherwise the first message asks about the suspension and the second one asks for a Google Meet. n8n and the app tell them apart the same way (`twoQuestions()` in `plan.ts`).
+
 ## Who does what
 
 Four n8n workflows send the messages and read the replies; the app never sends any of them by itself:
 
 | Workflow | When (India time) |
 |---|---|
-| First question and reminder | 2 to 3 PM, at most 3 new businesses and 3 reminders a day. The reminder goes out 3 days after the question |
-| Reply handler | A yes gets the Google Meet request; anything unclear is yours; a no closes the lead |
+| First question and reminder | 2 to 3 PM (10 to 11 PM for numbers starting with 1 or 5), at most 3 new businesses and 3 reminders a day. The reminder goes out 3 days after the question |
+| Reply handler | A yes gets the second message after 1 to 3 minutes; anything unclear is yours; a no closes the lead |
 | Backup email | Weekdays 11 AM to 12, at most 2 a day, only without an answer on WhatsApp |
 | Reply alert | Sends you a WhatsApp message |
 
@@ -47,7 +49,9 @@ The app cannot write to the sheet itself. The n8n workflow "Outreach Dashboard �
 ## Replies
 
 - Read as answers to "is it still suspended?" (`classifySuspensionReply()` in `src/lib/crm/intent.ts`): "blocked" and "not yet" are a yes here, "it is solved now" is a no. In doubt it stays with you.
-- A yes puts the lead in **Now** and buzzes. The ready reply offers a short Google Meet, never a price or a promise.
+- Anything they say puts the lead in **Now** and buzzes once. A bare "hello" or "ok" waits on Today without a buzz.
+- With two questions, the answer to the first one stays silent, because the second question follows by itself. If it does not follow within 6 minutes, the lead is yours (`is_confirm` in `src/lib/sync/wa-store.ts`).
+- The ready reply offers a short Google Meet, never a price or a promise.
 - "Not on WhatsApp" and "did not arrive" ask you once to call them.
 
 The list is read every 15 minutes with the other sheets, and when you tap "List checked …".

@@ -16,9 +16,14 @@ export interface WaMessageInput {
   contactName?: string | null;
   /** The lead behind the number, when already known. A WhatsApp lead of this account still goes first. */
   leadId?: number | null;
+  /** Our side: a person typed it (true) or an automation sent it (false). Left out when not known. */
+  typed?: boolean | null;
   /** From somebody the app does not know (see src/lib/whatsapp/new-people.ts). */
   newPerson?: boolean;
 }
+
+/** Who wrote a message on our side, from what the WhatsApp server says about it. */
+export const typedBy = (m: { fromMe?: boolean; source?: string | null }): boolean | null => (!m.fromMe ? null : m.source === 'app' ? true : m.source === 'api' ? false : null);
 
 /** "919871530594@s.whatsapp.net", "919871530594:12@c.us" → "919871530594"; privacy IDs and groups → null. */
 export function phoneFromJid(jid: unknown): string | null {
@@ -54,13 +59,13 @@ export async function recordWaMessage(m: WaMessageInput): Promise<void> {
     [m.session, m.messageId, key],
   );
   if (same) {
-    await q(`update wa_messages set ack = greatest(ack, $2), body = coalesce(body, $3) where id = $1`, [same.id, m.ack, m.body?.slice(0, 5000) ?? null]);
+    await q(`update wa_messages set ack = greatest(ack, $2), body = coalesce(body, $3), typed = case when typed or $4 then true else coalesce(typed, $4) end where id = $1`, [same.id, m.ack, m.body?.slice(0, 5000) ?? null, m.typed ?? null]);
     return;
   }
   const digits = chatId.endsWith('@c.us') ? chatId.replace(/@c\.us$/, '') : null;
   await q(
-    `insert into wa_messages (session, message_id, chat_id, from_me, body, has_media, ack, sent_at, source, lead_id, campaign_id, new_person)
-     select $1,$2,$3,$4,$5,$6,$7,$8,$9, l.id, l.campaign_id, $12
+    `insert into wa_messages (session, message_id, chat_id, from_me, body, has_media, ack, sent_at, source, lead_id, campaign_id, new_person, typed)
+     select $1,$2,$3,$4,$5,$6,$7,$8,$9, l.id, l.campaign_id, $12, $13::boolean
        from (select 1) x
        left join lateral (
          select l.id, l.campaign_id from leads l join campaigns c on c.id = l.campaign_id
@@ -71,16 +76,17 @@ export async function recordWaMessage(m: WaMessageInput): Promise<void> {
        chat_id = excluded.chat_id,
        ack = greatest(wa_messages.ack, excluded.ack),
        body = coalesce(wa_messages.body, excluded.body),
+       typed = case when wa_messages.typed or excluded.typed then true else coalesce(wa_messages.typed, excluded.typed) end,
        lead_id = coalesce(wa_messages.lead_id, excluded.lead_id),
        campaign_id = coalesce(wa_messages.campaign_id, excluded.campaign_id)`,
-    [m.session, m.messageId, chatId, m.fromMe, m.body?.slice(0, 5000) ?? null, m.hasMedia, m.ack, m.sentAt, m.source, digits, m.leadId ?? null, m.newPerson ?? false],
+    [m.session, m.messageId, chatId, m.fromMe, m.body?.slice(0, 5000) ?? null, m.hasMedia, m.ack, m.sentAt, m.source, digits, m.leadId ?? null, m.newPerson ?? false, m.typed ?? null],
   );
 }
 
 /** Away messages ("we're unavailable right now…"): automatic whenever they arrive. */
 export const WA_AWAY = `((we|i)( a|['’])(re|m)|we are|i am) (currently |not |temporarily )*(unavailable|away|closed|out of (the )?office|not available|busy)|outside (of )?(our )?(business|working|office|opening) hours|(will|shall) (respond|reply|get back)( to you)?( as soon as| shortly| soon| at the earliest)|this is an auto(mated|matic)|auto-?reply`;
 /** Greetings ("Thank you for contacting…", "Welcome to…"): automatic when they arrive within 3 minutes of our message. */
-export const WA_GREETING = `thank(s| you) for (contacting|reaching out|your (message|interest|enquiry|inquiry)|messaging|getting in touch|writing)|welcome to|how (can|may) (we|i) (help|assist)`;
+export const WA_GREETING = `thank(s| you) for (contacting|reaching out|your (message|interest|enquiry|inquiry)|messaging|getting in touch|writing)|welcome to|how (can|may) (we|i) (help|assist)|(shared|forwarded|passed)[^.!?]{0,40} (with|to) (our|the) (team|department)|our team (will|is|has)`;
 
 /** How long a yes may wait for its automatic pitch (n8n takes 1 to 3 minutes) before it counts as waiting on you. */
 const PITCH_WAIT_MINUTES = 6;
@@ -139,6 +145,22 @@ export async function reconcileWhatsApp(): Promise<void> {
                           or exists (select 1 from wa_messages o where o.session = w2.session and o.chat_id = w2.chat_id and o.from_me
                                       and o.sent_at > w2.sent_at and o.sent_at <= w2.sent_at + interval '15 minutes'))) as ok
                from wa_messages w2 join leads l on l.id = w2.lead_id join campaigns c on c.id = l.campaign_id and c.config->>'askFirst' = 'true'
+              where not w2.from_me) x
+      where w.id = x.id and w.is_confirm <> x.ok`,
+  );
+  // Suspension leads with two questions ("Is this the right number for …?", then "Are you looking for help?"): the
+  // answer to the first one only brings the second one, by itself. The same short wait: if nothing followed, it is yours.
+  await q(
+    `update wa_messages w set is_confirm = x.ok
+       from (select w2.id,
+                    (coalesce(l.raw->>'Meet Message', '') ~* 'suspen'
+                     and not exists (select 1 from wa_messages o where o.session = w2.session and o.chat_id = w2.chat_id and o.from_me and o.sent_at <= w2.sent_at
+                                      and o.sent_at >= coalesce(l.first_contacted_at, w2.sent_at - interval '14 days') - interval '2 minutes'
+                                      and btrim(coalesce(o.body, '')) not in (btrim(coalesce(l.raw->>'Message 1', '')), btrim(coalesce(l.raw->>'Follow-up Message', ''))))
+                     and ((w2.sent_at > now() - interval '${PITCH_WAIT_MINUTES} minutes' and coalesce(l.raw->>'Status', '') not in ('Needs Rohit', 'Rohit Talking', 'Closed'))
+                          or exists (select 1 from wa_messages o where o.session = w2.session and o.chat_id = w2.chat_id and o.from_me and o.typed is not true
+                                      and o.sent_at > w2.sent_at and o.sent_at <= w2.sent_at + interval '15 minutes'))) as ok
+               from wa_messages w2 join leads l on l.id = w2.lead_id join campaigns c on c.id = l.campaign_id and c.config->>'hotReplies' = 'true'
               where not w2.from_me) x
       where w.id = x.id and w.is_confirm <> x.ok`,
   );

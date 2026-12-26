@@ -1,6 +1,6 @@
 // Classifies inbound replies (email + WhatsApp) that have no up-to-date automatic intent yet.
 import { q } from '../db';
-import { classifyReply, classifySuspensionReply, INTENT_VERSION } from '../crm/intent';
+import { classifyReply, classifySuspensionReply, INTENT_VERSION, onlyNods } from '../crm/intent';
 import { SUSPENSION_CAMPAIGN } from '../suspension/plan';
 
 const BATCH = 2000;
@@ -29,13 +29,17 @@ export async function classifyReplies(): Promise<number> {
     if (rows.length < BATCH) break;
   }
   for (;;) {
-    const rows = await q<{ id: number; body: string | null; has_media: boolean; suspension: boolean }>(
-      `select id, left(body, 4000) as body, has_media, ${ABOUT_SUSPENSION} as suspension from wa_messages
+    const rows = await q<{ id: number; body: string | null; has_media: boolean; suspension: boolean; typed: string | null }>(
+      `select id, left(body, 4000) as body, has_media, ${ABOUT_SUSPENSION} as suspension,
+              -- your last message before theirs, if you typed it yourself (an automatic one always wants an answer)
+              (select case when o.typed then left(o.body, 2000) end from wa_messages o
+                where o.session = w.session and o.chat_id = w.chat_id and o.from_me and o.sent_at <= w.sent_at order by o.sent_at desc limit 1) as typed
+         from wa_messages w
         where not from_me and intent_v is distinct from $1 order by id limit $2`,
       [INTENT_VERSION, BATCH],
     );
     if (rows.length === 0) break;
-    const intents = rows.map((r) => (r.suspension ? classifySuspensionReply : classifyReply)(r.body, { hasMedia: r.has_media }));
+    const intents = rows.map((r) => (onlyNods(r.body, r.typed) ? 'ack' : (r.suspension ? classifySuspensionReply : classifyReply)(r.body, { hasMedia: r.has_media })));
     await q(
       `update wa_messages w set intent = x.intent, intent_v = $3 from unnest($1::bigint[], $2::text[]) as x(id, intent) where w.id = x.id`,
       [rows.map((r) => r.id), intents, INTENT_VERSION],

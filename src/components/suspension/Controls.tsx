@@ -59,7 +59,7 @@ export function SuspensionSwitch({ on }: { on: boolean }) {
             {pending ? 'Saving…' : on ? 'Automatic messages are on' : 'Automatic messages are off'}
           </span>
           <span className="block text-[13px] leading-snug text-ink-2">
-            {on ? 'Up to 3 new businesses a day, 2 to 3 PM India time. One reminder after 3 days.' : 'Nothing goes out by itself. You can still call and write.'}
+            {on ? 'Up to 3 new businesses a day, 2 to 3 PM India time (10 to 11 PM for America). One reminder after 3 days.' : 'Nothing goes out by itself. You can still call and write.'}
           </span>
         </span>
         <span className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors ${on ? 'bg-emerald-600' : 'bg-slate-300'} ${pending ? 'opacity-60' : ''}`} aria-hidden>

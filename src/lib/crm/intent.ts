@@ -7,7 +7,7 @@ export const INTENTS = ['interested', 'question', 'callback', 'later', 'other', 
 export type Intent = (typeof INTENTS)[number];
 
 /** Bump when the rules change: stored classifications with an older version are redone. */
-export const INTENT_VERSION = 2;
+export const INTENT_VERSION = 3;
 
 export const NEEDS_YOU: Intent[] = ['interested', 'question', 'callback', 'later', 'other'];
 export const SCREENED: Intent[] = ['not_interested', 'unsubscribe', 'greeting', 'ack', 'auto'];
@@ -54,14 +54,23 @@ export function emailIntentSql(a: string): string {
     when ${a}.sentiment = 'neutral' then 'other' else coalesce(${a}.intent, 'other') end)`;
 }
 
-/** SQL: effective intent of an inbound WhatsApp message. A bare "Hi" from somebody who wrote first is them starting a conversation; in a campaign with few, valuable leads every "hello" or "ok" is worth reading. */
+/**
+ * SQL: effective intent of an inbound WhatsApp message. A bare "Hi" from somebody who wrote first is them starting a
+ * conversation; in a campaign with few, valuable leads every "hello" or "ok" is worth reading. A yes that only leads to
+ * the next automatic message (is_confirm) does not count, unless they ask for a call.
+ */
 export function waIntentSql(a: string): string {
   return `(case when ${a}.sentiment = 'positive' then 'interested' when ${a}.sentiment = 'not_interested' then 'not_interested'
     when ${a}.sentiment = 'unsubscribe' then 'unsubscribe' when ${a}.is_auto then 'auto'
-    when ${a}.is_confirm and coalesce(${a}.intent, 'other') in ${NEEDS_YOU_SQL} then 'ack'
+    when ${a}.is_confirm and coalesce(${a}.intent, 'other') not in ('not_interested', 'unsubscribe', 'auto', 'callback') then 'ack'
     when ${a}.intent = 'greeting' and ${a}.campaign_id = (select id from campaigns where config->>'wroteFirst' = 'true' limit 1) then 'other'
     when ${a}.intent in ('greeting', 'ack') and ${a}.campaign_id = (select id from campaigns where config->>'hotReplies' = 'true' limit 1) then 'other'
     else coalesce(${a}.intent, 'other') end)`;
+}
+
+/** SQL: that "hello" or "ok" from a valuable lead: it waits for you on Today, but there is nothing to rush for. */
+export function waOnlyPoliteSql(a: string): string {
+  return `coalesce(${a}.sentiment is null and ${a}.intent in ('greeting', 'ack') and ${a}.campaign_id = (select id from campaigns where config->>'hotReplies' = 'true' limit 1), false)`;
 }
 
 export const NEEDS_YOU_SQL = `(${NEEDS_YOU.map((i) => `'${i}'`).join(', ')})`;
@@ -93,7 +102,7 @@ const NOT_INTERESTED =
 const NO_SHORT = /^(no+|nope|nah|na|nahi+|nahin|nhi|nai|nahi ji|nhi ji|never|not now thanks|not interested)$/;
 
 const GREETING =
-  /^((hi+|hello+|hey+|helo+|hlo+|hy|hai|hiii+|good (morning|afternoon|evening|day|night)|gm|gn|namaste|namaskar|namaskaram|salaam|salam|assalamu ?alaikum|ram ram|jai shree ram|radhe radhe|hola|yo|dear)( (sir|mam|maam|ma'am|ji|there|bro|dear|team|everyone|all))*)$/;
+  /^((sir|mam|maam|ma'am|ji|bro|dear) )?((hi+|hello+|hey+|helo+|hlo+|hy|hai|hiii+|good (morning|afternoon|evening|day|night)|gm|gn|na?ma?ste+y?|na?ma?ska+r(am)?|na?ma?skr|salaam|salam|assalamu ?alaikum|ram ram|jai shree ram|radhe radhe|hola|yo|dear)( (sir|mam|maam|ma'am|ji|there|bro|dear|team|everyone|all))*)$/;
 
 const ACK =
   /^((ok(ay)?|okk|k) )?(thanks?|thank ?you|thanku|thankyou|thx|ty|tq|noted|received|got it|dhanyavad|dhanyawad|shukriya)( (so much|a lot|very much))?( (sir|mam|maam|ma'am|ji|bro|dear))*$|^no (problem|issue|worries)$/;
@@ -108,7 +117,7 @@ const QUESTION =
   /\?|\b(price|pricing|prices|cost|costs|charges?|charging|fees?|rates?|quote|quotation|budget|package|plans?|how much|kitna|kitne|kya rate|kya charge|details?|more info|information|info|brochure|portfolio|samples?|examples?|case stud(y|ies)|what (is|are|do|does|will|kind)|how (do|does|will|can|long|many)|which|who are you|who is this|kaun|kya hai|kaise)\b/;
 
 const INTERESTED =
-  /\b(interested|intrested|interseted|yes|yeah|yep|yup|yah|ya|sure|ok|okay|okk|okey|k|alright|fine|go ahead|proceed|please (send|share|call|contact|explain)|send|share|tell me|tell more|let me know|sounds good|good idea|great|nice|haan|han|ha|haa|ji|ji haan|bilkul|theek|thik|chalega|kar do|bhejo|bhej do|batao|bataiye|demo|trial|meeting|appointment|schedule|book|available)\b/;
+  /\b(interested|intrested|interseted|ye+s+|yeah|yep|yup|yah|ya|sure|ok|okay|okk+|okey|k|alright|fine|go ahead|proceed|please (send|share|call|contact|explain)|send|share|tell me|tell more|let me know|sounds good|good idea|great|nice|haan|han|ha|haa|ji|ji haan|bilkul|theek|thik|chalega|kar do|bhejo|bhej do|batao|bataiye|demo|trial|meeting|appointment|schedule|book|available)\b/;
 
 // Asked "is your account still suspended?", words like "blocked" and "not solved yet" are a yes, and "solved" is a no.
 // When in doubt it stays with you: a real lead read as a no would disappear from your lists.
@@ -133,6 +142,17 @@ export function classifySuspensionReply(text: string | null | undefined, opts: {
   if (STILL_SUSPENDED.test(t) && !NO_LONGER.test(t)) return ['callback', 'later', 'question'].includes(base) ? base : 'interested';
   if ((NO_LONGER.test(t) || SOLVED_NOW.test(t)) && !['callback', 'question', 'later'].includes(base) && !ABOUT_YOU.test(t)) return 'not_interested';
   return base;
+}
+
+/** Nothing but "ok", "sure", "theek hai": a yes to a question, a nod to anything else. */
+const NOD = /^(ok+|okay|okey|k+|fine|sure|alright|great|good|nice|perfect|theek|thik|theek hai|thik hai|achha|acha)( (sir|mam|maam|ma'am|ji|bro|dear|thanks|thank you|then))*$/;
+/** Your message wanted an answer, also without a question mark ("can we talk at 5"). */
+const ASKED_THEM = /\?|\b(can|could|shall|should|would|will|do|did|are|have) (you|we|u|i|it)\b|\b(when|what|which|where|how|kya|kab|kaise|kitna|kitne|bata(o|iye|do)?|let me know|tell me|please|pls|suits?)\b|(^|[.!\n]\s*)(send|share|confirm)\b/i;
+
+/** An "ok" after you typed something that asked nothing: they read it, there is nothing to answer. */
+export function onlyNods(reply: string | null | undefined, yourLastMessage: string | null | undefined): boolean {
+  const words = String(reply ?? '').toLowerCase().replace(/[^\p{L}\p{N}?'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return NOD.test(words) && !!yourLastMessage?.trim() && !ASKED_THEM.test(yourLastMessage);
 }
 
 /**

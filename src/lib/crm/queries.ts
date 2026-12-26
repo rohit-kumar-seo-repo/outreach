@@ -552,7 +552,7 @@ export async function leadWorkspace(id: number): Promise<LeadWorkspace | null> {
   const sendIds = new Set<number>();
   for (const s of sends) {
     sendIds.add(s.id);
-    const step = row.campaignSlug === SUSPENSION_CAMPAIGN ? (['First question', 'Reminder', 'Google Meet request', 'Backup email'][s.step] ?? 'Message') : s.step === 0 ? 'First message' : `Follow-up ${s.step}`;
+    const step = row.campaignSlug === SUSPENSION_CAMPAIGN ? (['First question', 'Reminder', 'Second message', 'Backup email'][s.step] ?? 'Message') : s.step === 0 ? 'First message' : `Follow-up ${s.step}`;
     timeline.push({
       key: `s${s.id}`,
       at: s.occurredAt,

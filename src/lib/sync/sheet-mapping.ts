@@ -198,7 +198,7 @@ function historyFor(src: SourceDef, lead: Omit<LeadRecord, 'history'>, row: Row)
       break;
     }
     case 'suspension': {
-      // First question (0), reminder (1), Google Meet request (2), backup email (3): each has its own time in the row.
+      // First question (0), reminder (1), second question or Google Meet request (2), backup email (3): each has its own time in the row.
       const times = ['Asked At', 'Follow-up At', 'Meet Asked At'].map((c) => parseSheetTimestamp(row[c]));
       const failedAt = /^failed$/i.test(status) ? Math.max(0, times.findLastIndex((t) => t.at)) : -1;
       times.forEach((t, i) => {

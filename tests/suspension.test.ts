@@ -135,6 +135,15 @@ describe('what happens next, in plain words', () => {
     expect(plannedMessages(lead({ Email: '' }), now)).toHaveLength(3);
     expect(plannedMessages(lead({ 'Email Send From': '2027-01-02' }), now)[3].when).toContain('Mon 4 Jan'); // no emails on a weekend
   });
+  it('knows the leads with two questions, and the hours of numbers in America', () => {
+    const two = { 'Meet Message': 'Thank you. I saw a post about a suspended account. Are you looking for help with it?' };
+    expect(plannedMessages(lead(two), now).find((m) => m.id === 'meet')!.title).toBe('Second question');
+    expect(line({ ...two, Status: 'Meet Due' })).toBe('It is the right number. The question about help goes out in a few minutes.');
+    expect(line({ ...two, Status: 'Meet Asked' })).toBe('It is the right number. Asked if they want help, waiting for the answer.');
+    expect(line({ Status: 'Meet Due' })).toBe('Said yes. The Google Meet request goes out in a few minutes.');
+    expect(line({ 'WhatsApp Number': '15550100001', 'Send From': '2026-12-20' }, true, new Date('2026-12-26T10:00:00Z'))).toBe('First WhatsApp message goes out today, 10 to 11 PM.');
+  });
+
   it('names days', () => {
     expect([dayText('2026-12-26', now), dayText('2026-12-27', now), dayText('2027-01-04', now)]).toEqual(['today', 'tomorrow', 'Mon 4 Jan']);
   });

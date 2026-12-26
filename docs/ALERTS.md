@@ -23,8 +23,8 @@ Every lead that needs you is in one of three lists (`laneSql()` in `src/lib/crm/
 
 | List | Who |
 |---|---|
-| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a [suspension lead](SUSPENSION.md) whose account is still suspended, a lead who wrote to you first on WhatsApp, a booked call starting within 15 minutes |
-| Today | Other questions and interest, hot radar posts, your reminders |
+| Now | A website form, anyone asking for a call, a yes to the offer in a "Hi first" WhatsApp campaign, a [suspension lead](SUSPENSION.md) who says something (not just "hello" or "ok"), a lead who wrote to you first on WhatsApp, a booked call starting within 15 minutes |
+| Today | Other questions and interest, a bare "Namaste" or "ok" from a suspension lead, hot radar posts, your reminders |
 | When free | Good leads quiet for 5 days, people who said "later", weaker radar posts |
 
 A lead that keeps waiting slides down: out of Now after 3 days, into When free after 14. The number on the app icon is Now + Today.
@@ -37,13 +37,19 @@ A lead that keeps waiting slides down: out of Now after 3 days, into When free a
 
 | Event | Alert |
 |---|---|
-| A lead lands in Now | Once, right away. One more after 15 minutes if the lead has not been opened. Not when you opened it (or tapped "It's a lead") after the message came. |
+| A lead lands in Now | Once, right away. One more after 15 minutes if you neither opened nor answered it. Not when you opened it (or tapped "It's a lead") after the message came. |
+| The same lead writes more | Quiet until you answer, for up to 3 hours. Only asking for a call buzzes again. |
+| You are chatting with them (you typed something in the last hour, on the phone or in the app) | Not right away: WhatsApp shows you the message. One "Waiting for your answer" if it is still open after 15 minutes. |
 | New booked call | Once |
 | Booked call starts within 15 minutes | Once, also in quiet hours |
 | 8:30 every morning | One message: how many leads need you, who is first, today's calls, how many new people wrote on WhatsApp. Not sent after 11:00. |
-| Anything else (questions, radar posts, reminders) | Never. It is the number on the app icon. |
+| Anything else (questions, a "hello" or "ok", radar posts, reminders) | Never. It is the number on the app icon. |
+| Automatic replies, a no, a yes to "Is this the right number?" | Never, and not in any list. |
 
-- **Your own WhatsApp**: new leads in Now and new bookings also go to your own number, once each, from one of your connected accounts. The number comes from `ADMIN_CHATID` in the "WA Settings" tab, or from the Phone alerts page, which then wins. It is kept only in the database. Skipped where an n8n workflow already sends the same alert: the rkdigitalmedia.in and builders forms, the main India campaign and the Instagram bots (`*_ALREADY_ON_WHATSAPP` in `src/lib/push/alerts.ts`). Empty those lists when the n8n alerts are switched off. Also skipped when the lead wrote to that same number: that phone has the message already.
+- **What it says** is what they did: "Said yes" only for a yes, "Asked your price", "Sent a voice note or a file", "Wrote back" (`whatHappened()` in `src/lib/push/words.ts`), with their own words below. The plan on the Phone alerts page is `ALERT_PLAN` in the same file: change both when a rule changes.
+- **"Ok"**: after a question, or after an automatic message, it is a yes. After something you typed that asked nothing, they only read it (`onlyNods()` in `src/lib/crm/intent.ts`). `wa_messages.typed` says who wrote a message on your side: true for you, false for an automation, empty when not known.
+- **Last message, and last one that says something**: `leads.needs_reply_at` and `leads.real_reply_at`. Only the second one can buzz.
+- **Your own WhatsApp**: new leads in Now and new bookings also go to your own number, once each, from one of your connected accounts. The number comes from `ADMIN_CHATID` in the "WA Settings" tab, or from the Phone alerts page, which then wins. It is kept only in the database. Skipped where an n8n workflow already sends the same alert: the rkdigitalmedia.in and builders forms, the main India campaign, the suspension leads and the Instagram bots (`*_ALREADY_ON_WHATSAPP` in `src/lib/push/alerts.ts`). Empty those lists when the n8n alerts are switched off. Also skipped when the lead wrote to that same number: that phone has the message already.
 - **WhatsApp replies** arrive at once: the worker listens to the WhatsApp server's live stream (`src/lib/sync/waha-live.ts`) and keeps messages from leads, and from new people until you decide. Groups and new people you marked "not a lead" are dropped, never stored. If the stream is down, the full sync every 15 minutes still brings the replies of leads; messages of new people sent in that time are missed.
 - **Quiet hours** (10 pm to 8 am India time, adjustable on the Phone alerts page): nothing buzzes except a booked call about to start. Leads from the night arrive as one message when quiet hours end.
 - Leads more than 16 hours old when an alert could first go out never buzz. Importing old enquiries or turning alerts on later does not flood the phone.

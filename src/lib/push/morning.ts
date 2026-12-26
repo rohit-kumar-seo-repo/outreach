@@ -9,13 +9,13 @@ import { WROTE_FIRST } from '@/lib/whatsapp/first-contact';
 import { newPeople } from '@/lib/whatsapp/new-people';
 import { sendPush } from './send';
 import { isQuiet, localMinutes, type PushSettings } from './settings';
+import { PRICE } from './words';
 
 export const MORNING_AT = 8 * 60 + 30;
 /** After this (the server was down, or quiet hours end late) the day has started: no morning message any more. */
 const MORNING_UNTIL = 11 * 60;
 
 const clock = (d: Date) => new Intl.DateTimeFormat('en-IN', { timeZone: env.timezone, hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
-const PRICE = /\b(price|prices|pricing|cost|costs|charges?|rates?|quote|quotation|budget|fees?|how much|kitna)\b/i;
 
 /** "Harbour Lettings asked about your price" */
 export function whoFirst(l: Pick<LeadCard, 'name' | 'attention' | 'urgency' | 'replyChannel' | 'replyIntent' | 'replyText' | 'bookedAt'> & { campaignSlug?: string }): string {

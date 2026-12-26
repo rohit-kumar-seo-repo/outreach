@@ -12,7 +12,7 @@ import { isFresh, keepNewPerson, leadByHiddenId, leadByPhone, makeLead } from '.
 import { deriveLeads } from './derive';
 import { fetchJson } from './http';
 import { headers, pullChat, wahaConfigured, type WahaMessage } from './waha';
-import { phoneFromJid, recordWaMessage, rememberContact } from './wa-store';
+import { phoneFromJid, recordWaMessage, rememberContact, typedBy } from './wa-store';
 
 const SOURCE = 'waha:live';
 /** Several messages in a row become one update. */
@@ -88,6 +88,7 @@ export async function takeLiveMessage(session: unknown, m: Partial<LiveMessage> 
     ack: typeof m.ack === 'number' ? m.ack : null,
     sentAt: new Date(m.timestamp * 1000),
     source: 'waha_api' as const,
+    typed: typedBy(m),
   };
   const contacted = phone ? await contactedLead(session, phone) : null;
   if (contacted) {

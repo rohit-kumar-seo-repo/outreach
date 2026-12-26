@@ -11,12 +11,12 @@
 //   cold  an interested / meeting / proposal lead with no touch from either side for COLD_DAYS.
 //
 // Then WHEN, the three lists on Today:
-//   now    a website form, anyone asking for a call, a yes to a WhatsApp pitch, a booked call starting within CALL_SOON_MINUTES;
+//   now    a website form, anyone asking for a call, a yes to a WhatsApp pitch, a suspension lead who says something, a booked call starting within CALL_SOON_MINUTES;
 //   today  any other question or interest, a hot radar post, your reminders;
 //   free   hot leads gone quiet, warm radar posts, people who said "later".
 // A lead that kept waiting slides down so the lists stay honest: out of Now after NOW_DAYS, into When free after TODAY_DAYS.
 import { env } from '../env';
-import { URGENCY_SQL } from '../inbound/sql';
+import { LAST_TOUCH_SQL, URGENCY_SQL } from '../inbound/sql';
 import { STAGE_SQL } from './stages';
 
 export const ATTENTION = ['reply', 'due', 'cold'] as const;
@@ -55,8 +55,7 @@ export function endOfTodaySqlLiteral(): string {
   return `((((now() at time zone ${tz})::date + 1)::timestamp) at time zone ${tz})`;
 }
 
-/** SQL: the last time anyone on your side touched the lead (never null). Leads table aliased `l`. */
-export const LAST_TOUCH_SQL = `coalesce(greatest(l.last_outbound_at, l.last_activity_at, l.stage_changed_at, l.attention_cleared_at), '-infinity'::timestamptz)`;
+export { LAST_TOUCH_SQL };
 
 /** SQL: they wrote something that needs you after your last touch. */
 const waitingSql = `(l.needs_reply_at > ${LAST_TOUCH_SQL} and ${STAGE_SQL} is not null and (l.stage is not null or ${STAGE_SQL} <> 'lost'))`;

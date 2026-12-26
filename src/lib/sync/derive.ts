@@ -2,7 +2,7 @@
 import { q } from '../db';
 import { registry } from '../registry';
 import { finishRun, startRun } from './runs';
-import { NEEDS_YOU_SQL, emailIntentSql, waIntentSql } from '../crm/intent';
+import { NEEDS_YOU_SQL, emailIntentSql, waIntentSql, waOnlyPoliteSql } from '../crm/intent';
 import { INBOUND_LIVE_SQL } from '../inbound/sql';
 import { classifyReplies } from './intent-sync';
 import { reconcileWhatsApp } from './wa-store';
@@ -142,13 +142,13 @@ export async function deriveLeads(): Promise<void> {
     // 3a2. The lead's reply intent: its latest substantive reply wins over a later "hi" / "thanks".
     await q(
       `with r as (
-         select m.lead_id, m.sent_at as at, ${emailIntentSql('m')} as it from mail_messages m where m.is_outreach_reply and m.lead_id is not null
+         select m.lead_id, m.sent_at as at, ${emailIntentSql('m')} as it, false as polite from mail_messages m where m.is_outreach_reply and m.lead_id is not null
          union all
-         select w.lead_id, w.sent_at, ${waIntentSql('w')} from wa_messages w where not w.from_me and w.lead_id is not null
+         select w.lead_id, w.sent_at, ${waIntentSql('w')}, ${waOnlyPoliteSql('w')} from wa_messages w where not w.from_me and w.lead_id is not null
          union all
-         select i.lead_id, i.received_at, coalesce(i.intent, 'interested') from inbound_messages i where i.lead_id is not null and ${INBOUND_LIVE_SQL}),
+         select i.lead_id, i.received_at, coalesce(i.intent, 'interested'), false from inbound_messages i where i.lead_id is not null and ${INBOUND_LIVE_SQL}),
        pick as (
-         select distinct on (lead_id) lead_id, it from r order by lead_id, (it not in ('greeting', 'ack', 'auto')) desc, at desc nulls last)
+         select distinct on (lead_id) lead_id, it from r order by lead_id, (it not in ('greeting', 'ack', 'auto')) desc, polite, at desc nulls last)
        update leads l set reply_intent = x.it
          from (select l2.id, pick.it from leads l2 left join pick on pick.lead_id = l2.id) x
         where l.id = x.id and l.reply_intent is distinct from x.it`,
@@ -157,19 +157,20 @@ export async function deriveLeads(): Promise<void> {
     // 3a3. "Needs you" inputs: their latest message that needs a person, and the latest thing we
     //      sent after it on any channel (email replies come from 3a; WhatsApp from here). A lead is
     //      waiting on you while needs_reply_at is newer than everything you did (see src/lib/crm/attention.ts).
+    //      real_reply_at leaves out a bare "hello" or "ok" of a valuable lead: only the rest is worth a buzz.
     await q(
       `with nr as (
-         select lead_id, max(at) as at from (
-           select m.lead_id, m.sent_at as at from mail_messages m
+         select lead_id, max(at) as at, max(at) filter (where not polite) as real_at from (
+           select m.lead_id, m.sent_at as at, false as polite from mail_messages m
             where m.is_outreach_reply and m.lead_id is not null and ${emailIntentSql('m')} in ${NEEDS_YOU_SQL}
            union all
-           select w.lead_id, w.sent_at from wa_messages w
+           select w.lead_id, w.sent_at, ${waOnlyPoliteSql('w')} from wa_messages w
             where not w.from_me and w.lead_id is not null and ${waIntentSql('w')} in ${NEEDS_YOU_SQL}
            union all
            -- Instagram: the DM bot marks the message where the lead asked for a call back / WhatsApp
-           select g.lead_id, g.sent_at from ig_messages g where g.needs_you and g.lead_id is not null
+           select g.lead_id, g.sent_at, false from ig_messages g where g.needs_you and g.lead_id is not null
            union all
-           select i.lead_id, i.received_at from inbound_messages i where i.needs_you and i.lead_id is not null and ${INBOUND_LIVE_SQL}) x
+           select i.lead_id, i.received_at, false from inbound_messages i where i.needs_you and i.lead_id is not null and ${INBOUND_LIVE_SQL}) x
           group by lead_id),
        ob as (
          select lead_id, max(at) as at from (
@@ -180,10 +181,10 @@ export async function deriveLeads(): Promise<void> {
            -- only messages a person typed count as handling it; the bot's own answers don't
            select g.lead_id, g.sent_at from ig_messages g where g.from_me and g.lead_id is not null and g.stage = 'manual') y
           group by lead_id)
-       update leads l set needs_reply_at = x.nr, last_outbound_at = x.ob
-         from (select l2.id, nr.at as nr, greatest(ob.at, l2.last_response_at) as ob
+       update leads l set needs_reply_at = x.nr, real_reply_at = x.real_at, last_outbound_at = x.ob
+         from (select l2.id, nr.at as nr, nr.real_at, greatest(ob.at, l2.last_response_at) as ob
                  from leads l2 left join nr on nr.lead_id = l2.id left join ob on ob.lead_id = l2.id) x
-        where l.id = x.id and (l.needs_reply_at, l.last_outbound_at) is distinct from (x.nr, x.ob)`,
+        where l.id = x.id and (l.needs_reply_at, l.real_reply_at, l.last_outbound_at) is distinct from (x.nr, x.real_at, x.ob)`,
     );
 
     // 3b. Latest recorded business outcome (qualified / meeting booked / won / lost).
