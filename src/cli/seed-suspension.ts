@@ -42,12 +42,12 @@ export function suspensionSamples(now = new Date()): Row[] {
   const s = (id: string, name: string, over: Row = {}) => suspensionSample(id, name, over, now);
   return [
     { ...Object.fromEntries(Object.keys(s('S', 'x')).map((k) => [k, ''])), 'Lead ID': 'SWITCH', Status: 'ON' },
-    s('S301', 'Sample Print Shop', { Status: 'Draft', 'Email Status': 'Draft', Notes: 'Sample City A, reservations line, post written by an agency', ...mentioned('a Circumventing Systems suspension, printer ads added by an outside agency, and four rejected appeals') }),
+    s('S301', 'Sample Print Shop', { Status: 'Draft', 'Email Status': 'Draft', Notes: 'Sample City A, reservations line, post written by an agency\nSAMPLE: Appeal link loops back to verification.\nSAMPLE: Ask for the owner.', ...mentioned('a Circumventing Systems suspension, printer ads added by an outside agency, and four rejected appeals') }),
     s('S302', 'Sample Hill Resort'),
     s('S303', 'Sample Coaching Classes and Training Institute', { Notes: 'Sample City B', 'Post Link': '', ...mentioned('a suspicious payment suspension and one rejected appeal') }),
     s('S304', 'Sample Movers', { Status: 'Asked', 'Asked At': ago(26), 'Send From': '' }),
     s('S305', 'Sample Travel Desk', { Status: 'Needs Rohit', 'Asked At': ago(50), 'Meet Asked At': ago(20), 'Last Reply': 'SAMPLE: Yes it is still suspended.', 'Reply Type': 'YES', 'Email Status': 'Not needed' }),
-    s('S306', 'Sample Diagnostics', { Status: 'No WhatsApp', Notes: 'Sample City C' }),
+    s('S306', 'Sample Diagnostics', { 'WhatsApp Number': '971500000306', Status: 'No WhatsApp', Notes: 'Sample City C' }),
     s('S307', 'Sample Furniture', { Status: 'Rohit Talking', 'Asked At': ago(90), 'Last Reply': 'SAMPLE: ok', 'Reply Type': 'YES' }),
     s('S308', 'Sample Jewellers', { Status: 'Closed', 'Asked At': ago(120), 'Last Reply': 'SAMPLE: no', 'Reply Type': 'NO' }),
   ];

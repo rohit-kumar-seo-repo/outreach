@@ -8,6 +8,7 @@ import { q } from '../db';
 import { registry } from '../registry';
 import { bridgeConfigured, syncOneSource } from '../sync/sheets-sync';
 import { ROW_SQL } from './changes';
+import { countryOf } from './filter';
 import { afterCall, cell, plannedMessages, planOf, SUSPENSION_CAMPAIGN, SUSPENSION_SOURCE, type Group, type Plan, type PlannedMessage, type Row } from './plan';
 import { problemOf, type Problem } from './problem';
 import { switchState, type SwitchState } from './switch';
@@ -17,6 +18,10 @@ const MAX_SHOWN = 300;
 export interface SuspensionLead {
   lead: LeadCardView;
   want: string | null;
+  /** From the dialing code of their number. */
+  country: string;
+  /** The last thing you wrote down about them (a note or a call). */
+  note: { body: string; at: Date } | null;
   problem: Problem;
   plan: Plan;
   messages: PlannedMessage[];
@@ -35,11 +40,22 @@ const ORDER: Record<Group, number> = { you: 0, next: 1, waiting: 2, yours: 3, do
 export async function suspensionList(now = new Date()): Promise<{ leads: SuspensionLead[]; state: SwitchState | null }> {
   const [{ rows: cards }, state, { me }] = await Promise.all([listPipeline({ view: 'contacts', campaign: SUSPENSION_CAMPAIGN, limit: MAX_SHOWN }), switchState(), briefSettings()]);
   const rows = new Map((await q<{ id: number; row: Row; listed: boolean }>(`select l.id, ${ROW_SQL} as row, l.present_in_source as listed from leads l where l.id = any($1::bigint[])`, [cards.map((c) => c.id)])).map((r) => [Number(r.id), r]));
+  const notes = new Map(
+    (
+      await q<{ id: number; body: string; at: Date }>(
+        `select distinct on (lead_id) lead_id as id, body, occurred_at as at from lead_activities where lead_id = any($1::bigint[]) and kind in ('note', 'call') and body is not null order by lead_id, occurred_at desc`,
+        [cards.map((c) => c.id)],
+      )
+    ).map((n) => [Number(n.id), { body: n.body, at: n.at }]),
+  );
   const leads = cards.map((c) => {
     const r = rows.get(Number(c.id));
     const row = r?.row ?? {};
+    const lead = present(c, now);
     return {
-      lead: present(c, now),
+      lead,
+      country: countryOf(lead.links.intlDigits),
+      note: notes.get(Number(c.id)) ?? null,
       want: wantLine(c, me),
       problem: problemOf(row),
       plan: planFor(row, r?.listed ?? false, state?.on ?? false, !!c.attention, !!c.lastCallAt, now),

@@ -37,12 +37,18 @@ const now = new Date('2026-12-26T04:00:00Z'); // Saturday 9:30 in India
 
 describe('what is wrong with their account', () => {
   it('reads policy, appeals and what they said from the email, never from the part about you', () => {
-    expect(problemOf(lead())).toEqual({ policy: 'Unacceptable Business Practices', appeals: 3, more: 'Printer ads added by an outside agency', contact: 'Reservations line, post written by an agency', post: 'https://support.google.com/google-ads/thread/100000001' });
+    expect(problemOf(lead())).toEqual({ policy: 'Unacceptable Business Practices', appeals: 3, more: 'Printer ads added by an outside agency', contact: 'Reservations line, post written by an agency', research: null, post: 'https://support.google.com/google-ads/thread/100000001' });
     const one = problemOf(lead({ 'Email Body': "Hello,\n\nI messaged on WhatsApp about a Google Ads Community post on the resort's Unacceptable Business Practices suspension and rejected appeal.\n\nWe have fixed many.", Notes: 'Goa' }));
     expect(one).toMatchObject({ policy: 'Unacceptable Business Practices', appeals: 1, more: null, contact: null });
     const unknown = problemOf(lead({ 'Email Body': 'Hello,\n\nI messaged you about your Google Ads Community post on the ABC account suspension.\n\nWe have fixed many, including one where four appeals had already been rejected.', 'Post Link': 'javascript:alert(1)' }));
     expect(unknown).toMatchObject({ policy: null, appeals: null, more: null, post: null });
-    expect(problemOf({})).toEqual({ policy: null, appeals: null, more: null, contact: null, post: null });
+    expect(problemOf({})).toEqual({ policy: null, appeals: null, more: null, contact: null, research: null, post: null });
+  });
+  it('reads the remarks under the first line of Notes', () => {
+    const row = lead({ 'Email Body': '', Notes: 'Pune, number from their site\nMisrepresentation, 5 rejected appeals\nAsk for the owner, not the desk' });
+    expect(problemOf(row)).toMatchObject({ policy: 'Misrepresentation', appeals: 5, contact: 'Number from their site', research: 'Misrepresentation, 5 rejected appeals\nAsk for the owner, not the desk' });
+    const src = registry().sources.find((s) => s.key === 'suspension_leads_sheet')!;
+    expect(mapRows(src, [lead({ Notes: 'Agra\nMisrepresentation' })])[0].city).toBe('Agra');
   });
   it('says it in one line', () => {
     expect(problemLine({ policy: 'Unacceptable Business Practices', appeals: 4 })).toBe('Unacceptable Business Practices, 4 appeals rejected');

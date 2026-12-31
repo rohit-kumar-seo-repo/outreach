@@ -26,6 +26,7 @@ function refresh(leadId: number) {
   revalidatePath(`/leads/${leadId}`);
   revalidatePath('/leads');
   revalidatePath('/call');
+  revalidatePath('/suspension');
   revalidatePath('/');
 }
 

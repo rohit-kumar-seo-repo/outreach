@@ -9,12 +9,17 @@ Businesses that posted in the Google Ads Community because their account is susp
 | Business, WhatsApp number, email, city | Name, city, Call / WhatsApp / Email buttons |
 | The email text | Read for the case itself: the policy, how many appeals were rejected, and anything special (`src/lib/suspension/problem.ts`). Only what the text says about them is used, not the line about other cases you fixed |
 | Post Link | "Their post" |
-| Notes | City, and who you will reach (for example a reservations line) |
+| Notes, first line | City, and who you will reach (for example a reservations line) |
+| Notes, the lines below it | Remarks: what is known about the case. Policy and appeals are read from here too when the email text does not name them |
 | Status, Send From, Asked At, Follow-up At, Email Status … | One plain line: what goes out next and when, or that it is your turn (`planOf()` in `src/lib/suspension/plan.ts`) |
 | Message 1, Follow-up, Meet Message, Email | The four messages, each with its day. You can change the three WhatsApp texts until they are sent |
 | The row `SWITCH` | The on/off switch at the top of the page |
 
 The second message (column "Meet Message") comes in two kinds. When it mentions the suspension, the lead has **two questions**: first only "Is this the right number for …?", then whether they want help. Otherwise the first message asks about the suspension and the second one asks for a Google Meet. n8n and the app tell them apart the same way (`twoQuestions()` in `plan.ts`).
+
+## Finding and calling a lead
+
+The filters at the top combine: country (from the dialing code of the number, India first), call (not called yet, call again, spoke) and search (name, number, city, problem, remarks). They live in the address, so a view can be bookmarked, e.g. `/suspension?country=India&call=todo`. Each card has the status, the last remark, and **Log a call or add a remark**. A call you logged as "Spoke" stops the automatic messages; a remark alone does not. See `src/lib/suspension/filter.ts`.
 
 ## Who does what
 

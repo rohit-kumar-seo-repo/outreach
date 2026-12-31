@@ -21,6 +21,12 @@ export function ProblemChips({ problem, children }: { problem: Problem; children
   );
 }
 
+/** What is known about the case, line by line. */
+export function Research({ text, className = '' }: { text: string | null; className?: string }) {
+  if (!text) return null;
+  return <p className={`whitespace-pre-line text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere] ${className}`}>{text}</p>;
+}
+
 export function PostLink({ href, className = '' }: { href: string | null; className?: string }) {
   if (!href) return null;
   return (
@@ -74,6 +80,7 @@ export function SuspensionPanel({ leadId, name, data }: { leadId: number; name: 
       <div className="mt-2">
         <ProblemChips problem={problem} />
       </div>
+      <Research text={problem.research} className="mt-2.5" />
       {facts.some(([, v]) => v) && (
         <dl className="mt-3 space-y-1 text-[13.5px]">
           {facts

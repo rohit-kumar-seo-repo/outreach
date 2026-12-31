@@ -11,6 +11,8 @@ export interface Problem {
   more: string | null;
   /** Remarks about the contact, e.g. "Reservations line, post written by an agency". */
   contact: string | null;
+  /** What is known about the case: the lines under the first one in Notes. */
+  research: string | null;
   /** Their post in the Google Ads Community. */
   post: string | null;
 }
@@ -30,20 +32,23 @@ function aboutThem(row: Row): string {
 }
 
 export function problemOf(row: Row): Problem {
-  const about = aboutThem(row);
+  const [place, ...lines] = str(row.Notes).split(/\r?\n/);
+  const research = lines.join('\n').trim();
+  const mail = aboutThem(row);
+  const about = `${mail} ${research}`;
   const policy = about.match(POLICY)?.[1] ?? null;
   const count = about.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:rejected|failed|denied|unsuccessful)\s+appeals?\b/i)?.[1];
   const appeals = count ? (NUMBERS.includes(count.toLowerCase()) ? NUMBERS.indexOf(count.toLowerCase()) : Number(count)) : /\b(?:rejected|failed|denied|unsuccessful) appeal\b/i.test(about) ? 1 : null;
-  const said = about.match(/\byou mentioned (?:an? )?(.+?)[.!?](?:\s|$)/i)?.[1] ?? '';
+  const said = mail.match(/\byou mentioned (?:an? )?(.+?)[.!?](?:\s|$)/i)?.[1] ?? '';
   const more = said
     .split(/,\s*(?:and\s+)?|\s+and\s+(?=(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b)/i)
     .map((x) => x.trim())
     .filter((x) => x && !/\bsuspen|\bappeals?\b/i.test(x))
     .join(', ');
-  const [, ...remarks] = str(row.Notes).split(',');
+  const [, ...remarks] = place.split(',');
   const contact = remarks.join(',').trim();
   const link = str(row['Post Link']);
-  return { policy: policy ? policy.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/ (And|Or) /g, (w) => w.toLowerCase()) : null, appeals, more: more ? upper(more) : null, contact: contact ? upper(contact) : null, post: /^https:\/\/\S+$/.test(link) ? link : null };
+  return { policy: policy ? policy.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/ (And|Or) /g, (w) => w.toLowerCase()) : null, appeals, more: more ? upper(more) : null, contact: contact ? upper(contact) : null, research: research || null, post: /^https:\/\/\S+$/.test(link) ? link : null };
 }
 
 /** "Unacceptable Business Practices, 4 appeals rejected" */
@@ -56,5 +61,5 @@ export function asProblem(v: unknown): Problem | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   const s = (k: string) => (typeof o[k] === 'string' && o[k] ? (o[k] as string) : null);
-  return { policy: s('policy'), appeals: typeof o.appeals === 'number' ? o.appeals : null, more: s('more'), contact: s('contact'), post: s('post') };
+  return { policy: s('policy'), appeals: typeof o.appeals === 'number' ? o.appeals : null, more: s('more'), contact: s('contact'), research: s('research'), post: s('post') };
 }

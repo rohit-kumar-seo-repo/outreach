@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, MessageCircle, PartyPopper, PhoneCall, SkipForward, StickyNote, X } from 'lucide-react';
 import { CallButton, CallLogger } from '@/components/crm/CallMode';
 import { RemoveButton } from '@/components/crm/Remove';
-import { PostLink, ProblemChips } from '@/components/suspension/Parts';
+import { PostLink, ProblemChips, Research } from '@/components/suspension/Parts';
 import { AttentionBadge, Avatar, IntentBadge, ReminderBadge, StageBadge } from '@/components/crm/LeadBits';
 import { one } from '@/lib/db';
 import { present } from '@/lib/crm/present';
@@ -90,6 +90,7 @@ export default async function CallModePage({ searchParams }: { searchParams: Pro
                     <PostLink href={lead.problem.post} className="-my-2 px-1" />
                   </ProblemChips>
                   {lead.problem.more && <p className="mt-1.5 text-[13.5px] leading-snug text-ink-2">{lead.problem.more}</p>}
+                  <Research text={lead.problem.research} className="mt-1.5" />
                 </div>
               )}
               {lead.want && <p className="mt-4 text-pretty text-[16px] font-semibold leading-snug text-ink">{lead.want}</p>}

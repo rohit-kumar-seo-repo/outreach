@@ -50,7 +50,7 @@ function first(row: Row, cols: string[] | undefined): string | null {
 
 /** "Pune, reservations line" → "Pune". A longer remark without a city stays out. */
 function cityOf(v: string | null): string | null {
-  const city = (v ?? '').split(',')[0].trim();
+  const city = (v ?? '').split(/[,\r\n]/)[0].trim();
   return city && city.length <= 30 && !/\d/.test(city) ? city : null;
 }
 
