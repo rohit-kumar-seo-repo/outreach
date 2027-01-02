@@ -8,11 +8,16 @@ export const SUSPENSION_SOURCE = 'suspension_leads_sheet';
 export const SWITCH_ROW = 'SWITCH';
 
 const TZ = 'Asia/Kolkata';
-const DAYTIME = { from: 14, to: 15, label: '2 to 3 PM' };
-/** Numbers starting with 1 or 5 (the Americas): their morning. */
-const AMERICAS = { from: 22, to: 23, label: '10 to 11 PM' };
-const whatsappHours = (row: Row) => (/^[15]/.test(cell(row, 'WhatsApp Number').replace(/\D/g, '')) ? AMERICAS : DAYTIME);
-const EMAIL_HOURS = { from: 11, to: 12, label: '11 AM to 12' };
+const INDIA = 5.5;
+/** Hours from UTC by country code, a copy of the table in "Pick Next" of the n8n sender. Countries not listed use India time. */
+const UTC: Record<string, number> = { 1: -7, 20: 2, 27: 2, 30: 2, 31: 1, 32: 1, 33: 1, 34: 1, 351: 0, 353: 0, 358: 2, 359: 2, 36: 1, 370: 2, 371: 2, 372: 2, 380: 2, 381: 1, 385: 1, 386: 1, 39: 1, 40: 2, 41: 1, 420: 1, 421: 1, 43: 1, 44: 0, 45: 1, 46: 1, 47: 1, 48: 1, 49: 1, 51: -5, 52: -6, 54: -3, 55: -3, 56: -3, 57: -5, 58: -4, 593: -5, 595: -3, 598: -3, 60: 8, 61: 10, 62: 7, 63: 8, 64: 12, 65: 8, 66: 7, 81: 9, 82: 9, 84: 7, 852: 8, 86: 8, 880: 6, 886: 8, 90: 3, 92: 5, 94: 5.5, 965: 3, 966: 3, 968: 4, 971: 4, 972: 2, 973: 3, 974: 3, 977: 5.75, 234: 1, 254: 3, 212: 1 };
+/** WhatsApp goes out from 9 AM to 6 PM where the lead is. `to` is when that ends in India, at the latest midnight (then the next day counts). */
+function whatsappHours(row: Row) {
+  const n = cell(row, 'WhatsApp Number').replace(/\D/g, '');
+  const offset = UTC[n.slice(0, 3)] ?? UTC[n.slice(0, 2)] ?? UTC[n.slice(0, 1)] ?? INDIA;
+  return { to: Math.min(24, 18 - offset + INDIA), label: offset === INDIA ? '9 AM to 6 PM' : '9 AM to 6 PM their time' };
+}
+const EMAIL_HOURS = { to: 12, label: '11 AM to 12' };
 export const REMINDER_DAYS = 3;
 
 export type Row = Record<string, unknown>;
@@ -32,7 +37,7 @@ export function statusOf(row: Row): SheetStatus {
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const isDay = (v: string) => ISO.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 export const today = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-const hour = (now: Date) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(now));
+const hour = (now: Date) => (now.getTime() / 3600_000 + INDIA) % 24;
 const plus = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
 const weekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
 
@@ -51,8 +56,8 @@ function at(row: Row, column: string): Date | null {
 const dayOf = (d: Date) => today(d);
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The first day from `from` on which a workflow that runs between these hours can still send. */
-function nextDay(from: string, h: { from: number; to: number }, now: Date, weekdays = false): string {
+/** The first day from `from` on which a workflow that stops at this hour can still send. */
+function nextDay(from: string, h: { to: number }, now: Date, weekdays = false): string {
   let day = from > today(now) ? from : today(now);
   if (day === today(now) && hour(now) >= h.to) day = plus(day, 1);
   while (weekdays && weekend(day)) day = plus(day, 1);

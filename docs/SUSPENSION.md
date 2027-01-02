@@ -27,7 +27,7 @@ Four n8n workflows send the messages and read the replies; the app never sends a
 
 | Workflow | When (India time) |
 |---|---|
-| First question and reminder | 2 to 3 PM (10 to 11 PM for numbers starting with 1 or 5), at most 3 new businesses and 3 reminders a day. The reminder goes out 3 days after the question |
+| First question and reminder | 9 AM to 6 PM where the lead is (by country code, `whatsappHours()` in `plan.ts` copies the sender's table), at most 5 new businesses and 3 reminders a day. The reminder goes out 3 days after the question |
 | Reply handler | A yes gets the second message after 1 to 3 minutes; anything unclear is yours; a no closes the lead |
 | Backup email | Weekdays 11 AM to 12, at most 2 a day, only without an answer on WhatsApp |
 | Reply alert | Every 10 minutes: an answer to the backup email stops the automatic messages. The app sends the alert (see below) |

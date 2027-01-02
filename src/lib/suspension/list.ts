@@ -88,7 +88,7 @@ export async function leadPlan(leadId: number, now = new Date()): Promise<LeadPl
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** One line for Today, e.g. "2 go out tomorrow, 2 to 3 PM. 1 needs you." Null when the list is empty. */
+/** One line for Today, e.g. "2 go out tomorrow, 9 AM to 6 PM. 1 needs you." Null when the list is empty. */
 export async function suspensionSummary(now = new Date()): Promise<{ total: number; line: string } | null> {
   const [rows, state] = await Promise.all([
     q<{ row: Row; called: boolean }>(

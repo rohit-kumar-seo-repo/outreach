@@ -112,15 +112,15 @@ describe('the list in the app', () => {
 describe('what happens next, in plain words', () => {
   const line = (over: Row, on = true, at = now) => planOf(lead(over), on, at).line;
   it('approved: the day and hour of the first message', () => {
-    expect(line({})).toBe('First WhatsApp message goes out Mon 28 Dec, 2 to 3 PM.');
-    expect(line({ 'Send From': '2026-12-20' })).toBe('First WhatsApp message goes out today, 2 to 3 PM.');
-    expect(line({ 'Send From': '2026-12-20' }, true, new Date('2026-12-26T10:00:00Z'))).toBe('First WhatsApp message goes out tomorrow, 2 to 3 PM.');
-    expect(line({}, false)).toBe('Paused. Was planned for Mon 28 Dec, 2 to 3 PM.');
+    expect(line({})).toBe('First WhatsApp message goes out Mon 28 Dec, 9 AM to 6 PM.');
+    expect(line({ 'Send From': '2026-12-20' })).toBe('First WhatsApp message goes out today, 9 AM to 6 PM.');
+    expect(line({ 'Send From': '2026-12-20' }, true, new Date('2026-12-26T12:30:00Z'))).toBe('First WhatsApp message goes out tomorrow, 9 AM to 6 PM.');
+    expect(line({}, false)).toBe('Paused. Was planned for Mon 28 Dec, 9 AM to 6 PM.');
     expect(planOf(lead({ 'Send From': '' }), true, now)).toMatchObject({ group: 'you', line: expect.stringContaining('no start date') });
   });
   it('asked: when the reminder and the email follow', () => {
     const asked = { Status: 'Asked', 'Asked At': '2026-12-26T08:40:00.000Z' };
-    expect(line(asked, true, new Date('2026-12-26T12:00:00Z'))).toBe('Asked today. Reminder Tue 29 Dec, 2 to 3 PM, if there is no answer. An email goes out Tue 29 Dec, 11 AM to 12.');
+    expect(line(asked, true, new Date('2026-12-26T12:00:00Z'))).toBe('Asked today. Reminder Tue 29 Dec, 9 AM to 6 PM, if there is no answer. An email goes out Tue 29 Dec, 11 AM to 12.');
     expect(line({ ...asked, 'Email Status': 'Draft' }, true, new Date('2026-12-26T12:00:00Z'))).not.toContain('email');
   });
   it('the other states, and who is in which group', () => {
@@ -141,13 +141,17 @@ describe('what happens next, in plain words', () => {
     expect(plannedMessages(lead({ Email: '' }), now)).toHaveLength(3);
     expect(plannedMessages(lead({ 'Email Send From': '2027-01-02' }), now)[3].when).toContain('Mon 4 Jan'); // no emails on a weekend
   });
-  it('knows the leads with two questions, and the hours of numbers in America', () => {
+  it('knows the leads with two questions, and the hours of numbers abroad', () => {
     const two = { 'Meet Message': 'Thank you. I saw a post about a suspended account. Are you looking for help with it?' };
     expect(plannedMessages(lead(two), now).find((m) => m.id === 'meet')!.title).toBe('Second question');
     expect(line({ ...two, Status: 'Meet Due' })).toBe('It is the right number. The question about help goes out in a few minutes.');
     expect(line({ ...two, Status: 'Meet Asked' })).toBe('It is the right number. Asked if they want help, waiting for the answer.');
     expect(line({ Status: 'Meet Due' })).toBe('Said yes. The Google Meet request goes out in a few minutes.');
-    expect(line({ 'WhatsApp Number': '15550100001', 'Send From': '2026-12-20' }, true, new Date('2026-12-26T10:00:00Z'))).toBe('First WhatsApp message goes out today, 10 to 11 PM.');
+    const today = (number: string, at: string) => line({ 'WhatsApp Number': number, 'Send From': '2026-12-20' }, true, new Date(at)).replace('First WhatsApp message goes out ', '');
+    expect(today('15550100001', '2026-12-26T18:00:00Z')).toBe('today, 9 AM to 6 PM their time.'); // 11:30 PM in India
+    expect(today('34600000001', '2026-12-26T16:50:00Z')).toBe('today, 9 AM to 6 PM their time.');
+    expect(today('34600000001', '2026-12-26T17:00:00Z')).toBe('tomorrow, 9 AM to 6 PM their time.'); // 6 PM in Spain
+    expect(today('919000000101', '2026-12-26T12:20:00Z')).toBe('today, 9 AM to 6 PM.');
   });
 
   it('names days', () => {
@@ -233,7 +237,7 @@ describe('approving and holding back', () => {
     expect(hold(lead({ 'Email Status': 'Sent' }))).toEqual({ Status: 'Draft' });
   });
   it('says on Today what is going on, in one line', () => {
-    expect(summaryLine([lead(), lead(), lead({ 'Send From': '2027-01-04' })].map((row) => ({ row })), true, now)).toBe('2 go out Mon 28 Dec, 2 to 3 PM.');
+    expect(summaryLine([lead(), lead(), lead({ 'Send From': '2027-01-04' })].map((row) => ({ row })), true, now)).toBe('2 go out Mon 28 Dec, 9 AM to 6 PM.');
     expect(summaryLine([lead({ Status: 'Draft' }), lead()].map((row) => ({ row })), false, now)).toBe('1 waits for your OK. Sending is off.');
     expect(summaryLine([lead({ Status: 'Needs Rohit' }), lead({ Status: 'Asked', 'Asked At': '2026-12-25T08:40:00Z' })].map((row) => ({ row })), true, now)).toBe('1 needs you. 1 waiting for an answer.');
     expect(summaryLine([lead({ Status: 'Closed' })].map((row) => ({ row })), true, now)).toBe('1 lead, nothing planned.');
